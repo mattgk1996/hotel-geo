@@ -4,6 +4,24 @@ Spec: `docs/stage-a-spec.md` (Stage A). Build order is spec §11; **milestones 1
 Next.js-specific agent rules: @AGENTS.md (this is Next.js 16 with Cache Components — read
 `node_modules/next/dist/docs/` before using unfamiliar APIs).
 
+## Status & next steps (updated 2026-11-27 — keep this current)
+1. **Hosted DB is behind the code (blocking — adding vouchers fails without migration 8).**
+   Apply, in order: `…000006_review_floats_realtime.sql`, `…000008_suspense_settlement.sql`,
+   `…000009_remove_cash_floats.sql` (5 and 7 believed applied — verify), then
+   `update public.staff set full_name = 'Matthew' where username = 'admin';`.
+   - Option A (in progress): Claude runs SQL via the Supabase Management API
+     (`POST https://api.supabase.com/v1/projects/<ref>/database/query`, body `{"query": "..."}`).
+     A personal cloud environment "hotel-geo" holds a network secret for `api.supabase.com`, but the
+     saved value was rejected ("JWT could not be decoded") — likely a project key, not a personal
+     access token. Owner needs to generate an `sbp_…` token at supabase.com/dashboard/account/tokens
+     and re-save it via the credential form. Check what's applied before running anything.
+   - Option B: owner pastes the files into Supabase → SQL Editor.
+2. Owner phone test: purchase, suspense + settling purchase, sales voucher → approve → dashboard → Excel export.
+3. Owner enters real vendors and staff.
+4. Then build one of: role management (incl. letting Accounts approve, enforced in DB);
+   milestone 4 extraction (needs `GEMINI_API_KEY`); milestone 8 hardening (offline drafts,
+   duplicate detection, PWA). Smaller gaps: voucher search page, simpler Sales screen.
+
 ## Working preferences (owner)
 - Commit and push directly to `main`; no feature branches or PRs.
 - Keep usage low: concise replies, no extra verification passes (mock servers, browser runs);
