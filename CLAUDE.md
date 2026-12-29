@@ -18,7 +18,7 @@ Next:
    Excel export; enter real vendors and staff.
 2. Build one of: role management (incl. letting Accounts approve, enforced in DB); milestone 4
    extraction (needs `GEMINI_API_KEY`); milestone 8 hardening (offline drafts, duplicate detection,
-   PWA). Smaller gap: voucher search page.
+   PWA).
 
 ## Working preferences (owner)
 - Commit and push directly to `main`; no feature branches or PRs.
@@ -106,6 +106,9 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
   `supabase_realtime` publication in migration 6) → `router.refresh()`.
 - Masters live under `/admin` (staff, departments, heads); vendors at `/vendors` (accounts+admin).
 - No Home screen (owner): `/home` redirects via `homeFor(role)` (admin → `/dashboard`, others → `/vouchers`).
+- **Vouchers** (`/vouchers`, nav "Vouchers") is the voucher search: text (voucher no / vendor / invoice no),
+  dates, status, type, head, department; accounts+admin get All / My vouchers tabs (All hides others' drafts),
+  staff only see their own. "Needs your reply" (own queried) shows when no filter is set. Max 200 rows.
 - Collections are out of this app (owner: separate project). The `collections` table stays in the DB but
   has no UI, nav, dashboard use or export sheet. Don't re-add.
 - Shared form bits: `components/action-form.tsx` (useActionState wrapper), `lib/form.ts`, `lib/ui.ts`.

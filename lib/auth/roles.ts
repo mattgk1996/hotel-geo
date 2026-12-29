@@ -21,7 +21,7 @@ const owner = ["admin"] as const;
 export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/dashboard", label: "Dashboard", roles: owner },
   { href: "/vouchers/new", label: "New voucher", roles: everyone },
-  { href: "/vouchers", label: "My vouchers", roles: everyone },
+  { href: "/vouchers", label: "Vouchers", roles: everyone },
   // Approvals go to the owner only for now; accounts may get them back with role management.
   { href: "/review", label: "Review", roles: owner },
   { href: "/vendors", label: "Vendors", roles: reviewers },
