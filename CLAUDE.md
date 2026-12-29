@@ -4,23 +4,20 @@ Spec: `docs/stage-a-spec.md` (Stage A). Build order is spec §11; **milestones 1
 Next.js-specific agent rules: @AGENTS.md (this is Next.js 16 with Cache Components — read
 `node_modules/next/dist/docs/` before using unfamiliar APIs).
 
-## Status & next steps (updated 2026-11-27 — keep this current)
-1. **Hosted DB is behind the code (blocking — adding vouchers fails without migration 8).**
-   Apply, in order: `…000006_review_floats_realtime.sql`, `…000008_suspense_settlement.sql`,
-   `…000009_remove_cash_floats.sql` (5 and 7 believed applied — verify), then
-   `update public.staff set full_name = 'Matthew' where username = 'admin';`.
-   - Option A (in progress): Claude runs SQL via the Supabase Management API
-     (`POST https://api.supabase.com/v1/projects/<ref>/database/query`, body `{"query": "..."}`).
-     A personal cloud environment "hotel-geo" holds a network secret for `api.supabase.com`, but the
-     saved value was rejected ("JWT could not be decoded") — likely a project key, not a personal
-     access token. Owner needs to generate an `sbp_…` token at supabase.com/dashboard/account/tokens
-     and re-save it via the credential form. Check what's applied before running anything.
-   - Option B: owner pastes the files into Supabase → SQL Editor.
-2. Owner phone test: purchase, suspense + settling purchase, sales voucher → approve → dashboard → Excel export.
-3. Owner enters real vendors and staff.
-4. Then build one of: role management (incl. letting Accounts approve, enforced in DB);
-   milestone 4 extraction (needs `GEMINI_API_KEY`); milestone 8 hardening (offline drafts,
-   duplicate detection, PWA). Smaller gaps: voucher search page, simpler Sales screen.
+## Status & next steps (updated 2026-12-29 — keep this current)
+- **Done:** hosted DB is current through migration 9 (owner ran a combined 6+8+9 script in the SQL
+  Editor; 5 and 7 earlier). Admin renamed Matthew, PIN reset. Purchase → approve → dashboard tested OK.
+- Supabase Free pauses after ~7 days idle (it did once; logins then fail). Consider Pro or a daily
+  keep-alive ping. Claude has no working Supabase access: the `api.supabase.com` secret in the
+  "hotel-geo" cloud environment was rejected — an `sbp_…` personal access token would be needed.
+- If the admin PIN is lost: set `auth.users.encrypted_password = extensions.crypt('<pin>', extensions.gen_salt('bf'))`
+  for `admin@staff.hotelgeo.app` and `staff.pin_derived = false` (+ clear lockout); next login re-derives it.
+
+Next:
+1. Owner: test suspense + settling purchase, a sales voucher, Excel export; enter real vendors and staff.
+2. Build one of: role management (incl. letting Accounts approve, enforced in DB); milestone 4
+   extraction (needs `GEMINI_API_KEY`); milestone 8 hardening (offline drafts, duplicate detection,
+   PWA). Smaller gaps: voucher search page, simpler Sales screen, Supabase keep-alive.
 
 ## Working preferences (owner)
 - Commit and push directly to `main`; no feature branches or PRs.
