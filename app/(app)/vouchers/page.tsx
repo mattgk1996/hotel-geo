@@ -13,6 +13,8 @@ export default async function MyVouchersPage() {
     .order("created_at", { ascending: false })
     .limit(100)
     .overrideTypes<VoucherRow[], { merge: false }>();
+  const rows = data ?? [];
+  const queried = rows.filter((r) => r.status === "queried");
 
   return (
     <>
@@ -20,7 +22,8 @@ export default async function MyVouchersPage() {
         <h1 className="text-2xl font-semibold">My vouchers</h1>
         <Link href="/vouchers/new" className="rounded-xl bg-emerald-700 px-4 py-2 font-semibold text-white">+ New</Link>
       </div>
-      <VoucherList rows={data ?? []} empty="You haven't created any vouchers yet." showNote />
+      {queried.length > 0 && <VoucherList title="Needs your reply" rows={queried} empty="" showNote />}
+      <VoucherList title={queried.length ? "All vouchers" : undefined} rows={rows} empty="You haven't created any vouchers yet." showNote />
     </>
   );
 }

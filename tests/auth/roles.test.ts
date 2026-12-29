@@ -7,11 +7,11 @@ const hrefs = (role: Parameters<typeof navForRole>[0]) => navForRole(role).map((
 
 describe("role-based navigation", () => {
   it("gives staff only their own screens", () => {
-    expect(hrefs("staff")).toEqual(["/home", "/vouchers/new", "/vouchers"]);
+    expect(hrefs("staff")).toEqual(["/vouchers/new", "/vouchers"]);
   });
 
   it("adds collections and vendors for accounts (review is admin-only for now)", () => {
-    expect(hrefs("accounts")).toEqual(["/home", "/vouchers/new", "/vouchers", "/collections", "/vendors"]);
+    expect(hrefs("accounts")).toEqual(["/vouchers/new", "/vouchers", "/vendors"]);
   });
 
   it("gives admin everything", () => {

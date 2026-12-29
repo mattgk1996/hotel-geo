@@ -16,7 +16,6 @@ type VRow = {
   vendors: { name: string } | null; expense_heads: { code: string; name: string } | null; 
   suspense: { voucher_no: string } | null; voucher_images: { count: number }[];
 };
-type CRow = { date: string; cash: string; card: string; upi: string; other: string; note: string | null; created_at: string; departments: { name: string } | null; enterer: { full_name: string } | null };
 
 const MONEY = "#,##,##0.00";
 const num = (x: string | null | undefined) => (x === null || x === undefined ? null : Number(x));
@@ -46,8 +45,7 @@ export async function GET(request: Request) {
   if (from > to) return new Response("'from' must be on or before 'to'", { status: 400 });
 
   const supabase = await createSupabaseServerClient();
-  const [vouchers, collections] = await Promise.all([
-    fetchAll<VRow>((a, b) => supabase.from("vouchers")
+  const vouchers = await fetchAll<VRow>((a, b) => supabase.from("vouchers")
       .select(`voucher_no, voucher_date, type, status, vendor_name_raw, vendor_gstin, invoice_number, payment_mode,
         cheque_number, cheque_date, cheque_bank, upi_reference, taxable_value, cgst, sgst, igst, total_amount, flags,
         staff_note, accounts_note, reviewed_at, created_at, departments(name),
@@ -55,11 +53,7 @@ export async function GET(request: Request) {
         vendors(name), expense_heads(code, name),
         suspense:vouchers!vouchers_suspense_id_fkey(voucher_no), voucher_images(count)`)
       .gte("voucher_date", from).lte("voucher_date", to).order("voucher_date").order("voucher_no").range(a, b)
-      .overrideTypes<VRow[], { merge: false }>()),
-    fetchAll<CRow>((a, b) => supabase.from("collections")
-      .select("date, cash, card, upi, other, note, created_at, departments(name), enterer:staff!collections_entered_by_fkey(full_name)")
-      .gte("date", from).lte("date", to).order("date").order("id").range(a, b).overrideTypes<CRow[], { merge: false }>()),
-  ]);
+      .overrideTypes<VRow[], { merge: false }>());
 
   const wb = new ExcelJS.Workbook();
   wb.created = new Date();
@@ -91,16 +85,6 @@ export async function GET(request: Request) {
     reviewer: v.reviewer?.full_name, reviewedAt: stamp(v.reviewed_at), createdAt: stamp(v.created_at),
   })));
 
-  sheet(wb, "Collections", [
-    { header: "Date", key: "date", date: true, width: 12 }, { header: "Department", key: "dept", width: 16 },
-    { header: "Cash", key: "cash", money: true }, { header: "Card", key: "card", money: true },
-    { header: "UPI", key: "upi", money: true }, { header: "Other", key: "other", money: true },
-    { header: "Total", key: "total", money: true }, { header: "Note", key: "note", width: 30 },
-    { header: "Entered by", key: "by", width: 16 }, { header: "Entered at (IST)", key: "at", width: 17 },
-  ], collections.map((c) => ({
-    date: day(c.date), dept: c.departments?.name, cash: num(c.cash), card: num(c.card), upi: num(c.upi), other: num(c.other),
-    total: Number(c.cash) + Number(c.card) + Number(c.upi) + Number(c.other), note: c.note, by: c.enterer?.full_name, at: stamp(c.created_at),
-  })));
 
   const buf = await wb.xlsx.writeBuffer();
   return new Response(buf, {

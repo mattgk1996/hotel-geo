@@ -40,15 +40,35 @@ export function resolveRange(today: string, key: string | undefined, from?: stri
       const dow = (toDate(today).getUTCDay() + 6) % 7; // Monday = 0
       return { key, from: addDays(today, -dow), to: today, label: "This week" };
     }
-    case "month":
-      return { key, from: monthStart(today), to: today, label: "This month" };
+    case "today":
+      return { key, from: today, to: today, label: "Today" };
     case "custom":
       if (from && to && iso.test(from) && iso.test(to) && from <= to && daysBetween(from, to).length <= 366) {
         return { key, from, to, label: `${from} → ${to}` };
       }
       break;
   }
-  return { key: "today", from: today, to: today, label: "Today" };
+  return { key: "month", from: monthStart(today), to: today, label: "This month" };
+}
+
+/** The period to compare a range against: same days last month for "This month", otherwise the
+ *  same number of days immediately before. */
+export function previousRange(range: DateRange): { from: string; to: string; label: string } {
+  if (range.key === "month") return { ...sameDaysLastMonth(range.to), label: "same days last month" };
+  const len = daysBetween(range.from, range.to).length;
+  const label = range.key === "today" ? "yesterday" : range.key === "yesterday" ? "the day before"
+    : range.key === "week" ? "same days last week" : `previous ${len} days`;
+  return { from: addDays(range.from, -len), to: addDays(range.from, -1), label };
+}
+
+/** Days shown in the trend chart: the range itself, or the 14 days ending on it when it's shorter than a week. */
+export function trendWindow(range: DateRange): { from: string; to: string } {
+  return daysBetween(range.from, range.to).length >= 7 ? range : { from: addDays(range.to, -13), to: range.to };
+}
+
+/** Percent change from `prev` to `cur`, or null when there's nothing to compare with. */
+export function pctChange(cur: number, prev: number): number | null {
+  return prev ? Math.round(((cur - prev) / prev) * 100) : null;
 }
 
 /** Same days last month for a month-to-date comparison (1st → same day, capped at month end). */

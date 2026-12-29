@@ -14,7 +14,8 @@ Next.js-specific agent rules: @AGENTS.md (this is Next.js 16 with Cache Componen
   for `admin@staff.hotelgeo.app` and `staff.pin_derived = false` (+ clear lockout); next login re-derives it.
 
 Next:
-1. Owner: test suspense + settling purchase, a sales voucher, Excel export; enter real vendors and staff.
+1. Owner: give dashboard feedback (Claude took a first pass Dec 2026); test suspense + settling purchase,
+   a sales voucher, Excel export; enter real vendors and staff.
 2. Build one of: role management (incl. letting Accounts approve, enforced in DB); milestone 4
    extraction (needs `GEMINI_API_KEY`); milestone 8 hardening (offline drafts, duplicate detection,
    PWA). Smaller gaps: voucher search page, simpler Sales screen.
@@ -99,10 +100,14 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
   vendor default after 3. Vendor is linked by exact name or GSTIN match (`lib/gstin.ts` checks checksum).
 - Cash floats were removed at the owner's request (migration 9 drops `cash_floats`, `float_topups`,
   `vouchers.float_id` and the balance triggers). Don't reintroduce them.
-- Dashboard (`/dashboard`, admin): spend = approved `petty_cash_expense` + `purchase_bill`
-  (`lib/dashboard.ts`); collections from `collections`. Live via Realtime (`components/live-refresh.tsx`,
+- Dashboard (`/dashboard`, admin): one range (default this month) drives tiles, trend and breakdowns;
+  compared with `previousRange`. Spend = approved `petty_cash_expense` + `purchase_bill`, sales = approved
+  `sales_voucher` (`lib/dashboard.ts`). Live via Realtime (`components/live-refresh.tsx`,
   `supabase_realtime` publication in migration 6) → `router.refresh()`.
 - Masters live under `/admin` (staff, departments, heads); vendors at `/vendors` (accounts+admin).
+- No Home screen (owner): `/home` redirects via `homeFor(role)` (admin → `/dashboard`, others → `/vouchers`).
+- Collections are out of this app (owner: separate project). The `collections` table stays in the DB but
+  has no UI, nav, dashboard use or export sheet. Don't re-add.
 - Shared form bits: `components/action-form.tsx` (useActionState wrapper), `lib/form.ts`, `lib/ui.ts`.
 
 ## Voucher types (owner update, Nov 2026)
@@ -113,7 +118,7 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
 - Suspense vouchers need no photo or head. They're settled by purchase vouchers with `suspense_id`
   pointing back (`/vouchers/new?suspense=<id>`, `lib/suspense.ts`, `components/suspense-panel.tsx`).
 - Dashboard spend = approved purchase (+ legacy petty cash); unsettled suspense shows separately.
-- Excel export: `GET /api/export?from&to` (admin, exceljs) — Vouchers and Collections sheets.
+- Excel export: `GET /api/export?from&to` (admin, exceljs) — Vouchers sheet.
 - Supabase caps responses at 1000 rows: use `fetchAll` (`lib/supabase/fetch-all.ts`) for bulk reads.
 
 ## Conventions
