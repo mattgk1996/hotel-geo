@@ -27,7 +27,7 @@ type V = {
 const s = (x: string | null) => (x === null ? "" : String(Number(x)));
 
 export default async function ReviewVoucherPage(props: PageProps<"/review/[id]">) {
-  const staff = await requireRole("admin");
+  const staff = await requireRole("accounts", "admin");
   const { id } = await props.params;
   if (!UUID_RE.test(id)) notFound();
 
@@ -59,7 +59,7 @@ export default async function ReviewVoucherPage(props: PageProps<"/review/[id]">
         </p>
       </div>
 
-      {v.suspense_id && <SettlesLink suspenseId={v.suspense_id} admin />}
+      {v.suspense_id && <SettlesLink suspenseId={v.suspense_id} reviewer />}
       {v.type === "suspense_voucher" && <SuspensePanel voucherId={v.id} staff={staff} />}
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -76,6 +76,7 @@ export default async function ReviewVoucherPage(props: PageProps<"/review/[id]">
         <ReviewForm
           id={v.id}
           status={v.status}
+          canVoid={staff.role === "admin"}
           nextId={next?.[0]?.id ?? null}
           heads={options.heads}
           vendors={options.vendors}

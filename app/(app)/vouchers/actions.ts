@@ -1,5 +1,6 @@
 "use server";
 
+import { canReview } from "@/lib/auth/roles";
 import { createHash } from "node:crypto";
 import { requireStaff, type CurrentStaff } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -93,7 +94,7 @@ async function settleableSuspense(supabase: Supabase, staff: CurrentStaff, id: s
     .eq("id", id)
     .maybeSingle();
   if (!data || data.type !== "suspense_voucher" || !["submitted", "approved"].includes(data.status)) return null;
-  if (data.created_by !== staff.id && staff.role !== "admin") return null;
+  if (data.created_by !== staff.id && !canReview(staff.role)) return null;
   return { id: data.id as string, department_id: data.department_id as string };
 }
 

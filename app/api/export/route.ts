@@ -37,7 +37,7 @@ function sheet(wb: ExcelJS.Workbook, name: string, cols: { header: string; key: 
 }
 
 export async function GET(request: Request) {
-  await requireRole("admin");
+  await requireRole("accounts", "admin");
   const url = new URL(request.url);
   const today = istToday();
   const from = isIsoDate(url.searchParams.get("from") ?? "") ? url.searchParams.get("from")! : today;

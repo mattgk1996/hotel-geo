@@ -24,7 +24,7 @@ function age(iso: string): string {
 }
 
 export default async function ReviewQueuePage(props: PageProps<"/review">) {
-  await requireRole("admin");
+  await requireRole("accounts", "admin");
   const sp = await props.searchParams;
   const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
   const status = (QUEUE_STATUSES as readonly string[]).includes(one("status")) ? one("status") : "submitted";

@@ -6,12 +6,12 @@ import { NAV_ITEMS, navForRole } from "@/lib/auth/roles";
 const hrefs = (role: Parameters<typeof navForRole>[0]) => navForRole(role).map((i) => i.href);
 
 describe("role-based navigation", () => {
-  it("gives staff only their own screens", () => {
+  it("gives FO only their own voucher screens", () => {
     expect(hrefs("staff")).toEqual(["/vouchers/new", "/vouchers"]);
   });
 
-  it("adds collections and vendors for accounts (review is admin-only for now)", () => {
-    expect(hrefs("accounts")).toEqual(["/vouchers/new", "/vouchers", "/vendors"]);
+  it("adds dashboard, review and vendors for accounts, but not masters", () => {
+    expect(hrefs("accounts")).toEqual(["/dashboard", "/vouchers/new", "/vouchers", "/review", "/vendors"]);
   });
 
   it("gives admin everything", () => {

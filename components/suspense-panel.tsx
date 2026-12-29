@@ -1,3 +1,4 @@
+import { canReview } from "@/lib/auth/roles";
 import Link from "next/link";
 import type { CurrentStaff } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -12,8 +13,8 @@ export async function SuspensePanel({ voucherId, staff }: { voucherId: string; s
   const s = await suspenseSummary(supabase, voucherId);
   if (!s) return null;
   const left = s.amount - s.settled - s.inProgress;
-  const canAdd = ["submitted", "approved"].includes(s.status) && (s.createdBy === staff.id || staff.role === "admin");
-  const href = (id: string) => (staff.role === "admin" ? `/review/${id}` : `/vouchers/${id}`);
+  const canAdd = ["submitted", "approved"].includes(s.status) && (s.createdBy === staff.id || canReview(staff.role));
+  const href = (id: string) => (canReview(staff.role) ? `/review/${id}` : `/vouchers/${id}`);
 
   return (
     <section className={cardClass}>
@@ -49,14 +50,14 @@ export async function SuspensePanel({ voucherId, staff }: { voucherId: string; s
 }
 
 /** "Settles suspense voucher X" link for a purchase voucher. */
-export async function SettlesLink({ suspenseId, admin }: { suspenseId: string; admin: boolean }) {
+export async function SettlesLink({ suspenseId, reviewer }: { suspenseId: string; reviewer: boolean }) {
   const supabase = await createSupabaseServerClient();
   const { data } = await supabase.from("vouchers").select("voucher_no").eq("id", suspenseId).maybeSingle();
   if (!data) return null;
   return (
     <p className="text-sm">
       Settles suspense voucher{" "}
-      <Link href={admin ? `/review/${suspenseId}` : `/vouchers/${suspenseId}`} className="font-medium text-emerald-700 underline">{data.voucher_no}</Link>
+      <Link href={reviewer ? `/review/${suspenseId}` : `/vouchers/${suspenseId}`} className="font-medium text-emerald-700 underline">{data.voucher_no}</Link>
     </p>
   );
 }

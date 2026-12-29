@@ -16,7 +16,7 @@ Next.js-specific agent rules: @AGENTS.md (this is Next.js 16 with Cache Componen
 Next:
 1. Owner: give feedback on the spend-table dashboard; test suspense + settling purchase,
    Excel export; enter real vendors and staff.
-2. Build one of: role management (incl. letting Accounts approve, enforced in DB); milestone 4
+2. Build one of: milestone 4
    extraction (needs `GEMINI_API_KEY`); milestone 8 hardening (offline drafts, duplicate detection,
    PWA).
 
@@ -92,20 +92,22 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
   mirrors voucher access. Photos are shown via 10-minute signed URLs.
 
 ## Review, masters, dashboard (milestones 5–7)
-- **Approvals are admin-only for now** (owner's call; role management comes later): `/review` nav and
-  `app/(app)/review/actions.ts` use `requireRole("admin")`. RLS/guard still allow accounts to update
-  vouchers — tighten in the DB when role management is built.
+- **Roles (owner, Dec 2026):** `staff` is shown as **FO** — adds vouchers, sees only their own. **Accounts** —
+  review/approve, vendors, dashboard + export, all vouchers; no masters, no void. **Admin** — everything,
+  incl. masters (`/admin`) and void. `canReview(role)` in `lib/auth/roles.ts`; home: admin → dashboard,
+  accounts → review, FO → vouchers. The DB already matches (masters writes `is_admin()`, vendors/vouchers
+  `is_accounts_or_admin()`, guard: only admin voids), so no migration was needed.
 - Review decisions: approve (submitted→approved), query/reject (note required), save edits, void
   (approved→void). Head changes insert `head_corrections`; trigger `learn_vendor_head` sets the
   vendor default after 3. Vendor is linked by exact name or GSTIN match (`lib/gstin.ts` checks checksum).
 - Cash floats were removed at the owner's request (migration 9 drops `cash_floats`, `float_topups`,
   `vouchers.float_id` and the balance triggers). Don't reintroduce them.
-- Dashboard (`/dashboard`, admin) is a **spend table** (owner picked it over charts): one range (default this
+- Dashboard (`/dashboard`, accounts+admin) is a **spend table** (owner picked it over charts): one range (default this
   month) vs `previousRange`; headline total, a table by head (grouped, subtotals) / vendor / department /
   payment mode with share and change (⚠ at +50% and +₹5,000), tap a row (`?sel=`) for its vouchers; flags list. Spend = approved `petty_cash_expense` + `purchase_bill` (`lib/dashboard.ts`). Live via Realtime (`components/live-refresh.tsx`,
   `supabase_realtime` publication in migration 6) → `router.refresh()`.
 - Masters live under `/admin` (staff, departments, heads); vendors at `/vendors` (accounts+admin).
-- No Home screen (owner): `/home` redirects via `homeFor(role)` (admin → `/dashboard`, others → `/vouchers`).
+- No Home screen (owner): `/home` redirects via `homeFor(role)`.
 - **Vouchers** (`/vouchers`, nav "Vouchers") is the voucher search: text (voucher no / vendor / invoice no),
   dates, status, type, head, department; accounts+admin get All / My vouchers tabs (All hides others' drafts),
   staff only see their own. "Needs your reply" (own queried) shows when no filter is set. Max 200 rows.
@@ -122,7 +124,7 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
 - Suspense vouchers need no photo or head. They're settled by purchase vouchers with `suspense_id`
   pointing back (`/vouchers/new?suspense=<id>`, `lib/suspense.ts`, `components/suspense-panel.tsx`).
 - Dashboard spend = approved purchase (+ legacy petty cash); unsettled suspense shows separately.
-- Excel export: `GET /api/export?from&to` (admin, exceljs) — Vouchers sheet.
+- Excel export: `GET /api/export?from&to` (accounts+admin, exceljs) — Vouchers sheet.
 - Supabase caps responses at 1000 rows: use `fetchAll` (`lib/supabase/fetch-all.ts`) for bulk reads.
 
 ## Conventions

@@ -36,7 +36,7 @@ const shortDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("
 const span = (from: string, to: string) => (from === to ? shortDate(from) : `${shortDate(from)} – ${shortDate(to)}`);
 
 export default async function DashboardPage(props: PageProps<"/dashboard">) {
-  await requireRole("admin");
+  await requireRole("accounts", "admin");
   const sp = await props.searchParams;
   const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
   const range = resolveRange(istToday(), str("range"), str("from"), str("to"));

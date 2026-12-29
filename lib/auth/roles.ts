@@ -2,7 +2,7 @@ export const ROLES = ["staff", "accounts", "admin"] as const;
 export type Role = (typeof ROLES)[number];
 
 export const ROLE_LABELS: Record<Role, string> = {
-  staff: "Staff",
+  staff: "FO",
   accounts: "Accounts",
   admin: "Admin",
 };
@@ -19,18 +19,26 @@ const owner = ["admin"] as const;
 
 /** Role-based navigation (spec §8). Order is the order shown in the app. */
 export const NAV_ITEMS: readonly NavItem[] = [
-  { href: "/dashboard", label: "Dashboard", roles: owner },
+  { href: "/dashboard", label: "Dashboard", roles: reviewers },
   { href: "/vouchers/new", label: "New voucher", roles: everyone },
   { href: "/vouchers", label: "Vouchers", roles: everyone },
-  // Approvals go to the owner only for now; accounts may get them back with role management.
-  { href: "/review", label: "Review", roles: owner },
+  { href: "/review", label: "Review", roles: reviewers },
   { href: "/vendors", label: "Vendors", roles: reviewers },
   { href: "/admin", label: "Masters", roles: owner },
 ];
 
-/** Where "/home" (login, logo) lands: the dashboard for the owner, own vouchers for everyone else. */
+/**
+ * Roles (owner, Dec 2026): FO (`staff`) only adds vouchers and sees their own; Accounts approves,
+ * manages vendors and sees the dashboard; Admin also manages masters (staff, departments, heads)
+ * and is the only one who can void. The database enforces the same split (RLS + guard trigger).
+ */
+export function canReview(role: Role): boolean {
+  return role === "accounts" || role === "admin";
+}
+
+/** Where "/home" (login, logo) lands: dashboard for admin, review queue for accounts, own vouchers for FO. */
 export function homeFor(role: Role): string {
-  return role === "admin" ? "/dashboard" : "/vouchers";
+  return role === "admin" ? "/dashboard" : role === "accounts" ? "/review" : "/vouchers";
 }
 
 export function navForRole(role: Role): NavItem[] {

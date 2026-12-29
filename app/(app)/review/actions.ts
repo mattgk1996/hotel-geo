@@ -28,7 +28,7 @@ const optMoney = (s: string) => (s.trim() === "" ? null : parseAmount(s));
  * reject (submitted/queried → rejected, reason required), or save edits only.
  */
 export async function reviewVoucher(input: ReviewInput, decision: Decision): Promise<ReviewResult> {
-  const me = await requireRole("admin");
+  const me = await requireRole("accounts", "admin");
   const supabase = await createSupabaseServerClient();
   if (!UUID_RE.test(input.id)) return { ok: false, message: "Voucher not found." };
 

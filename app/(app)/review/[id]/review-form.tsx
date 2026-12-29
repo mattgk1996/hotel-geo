@@ -18,10 +18,11 @@ const FLAG_LABELS: Record<string, string> = {
 };
 
 export function ReviewForm({
-  id, status, nextId, heads, vendors, linked, staffNote, initial, flags,
+  id, status, canVoid, nextId, heads, vendors, linked, staffNote, initial, flags,
 }: {
   id: string;
   status: string;
+  canVoid: boolean;
   nextId: string | null;
   heads: HeadOption[];
   vendors: VendorOption[];
@@ -201,7 +202,7 @@ export function ReviewForm({
           </button>
         </div>
       )}
-      {status === "approved" && (
+      {status === "approved" && canVoid && (
         <button disabled={pending} onClick={doVoid} className="h-10 self-start rounded-xl border border-zinc-300 px-4 text-sm disabled:opacity-50 dark:border-zinc-700">
           Void this voucher
         </button>
