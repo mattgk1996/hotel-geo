@@ -7,8 +7,8 @@ Next.js-specific agent rules: @AGENTS.md (this is Next.js 16 with Cache Componen
 ## Status & next steps (updated 2026-12-29 — keep this current)
 - **Done:** hosted DB is current through migration 9 (owner ran a combined 6+8+9 script in the SQL
   Editor; 5 and 7 earlier). Admin renamed Matthew, PIN reset. Purchase → approve → dashboard tested OK.
-- Supabase Free pauses after ~7 days idle (it did once; logins then fail). Consider Pro or a daily
-  keep-alive ping. Claude has no working Supabase access: the `api.supabase.com` secret in the
+- Supabase Free pauses after ~7 days idle (it did once; logins then fail). Owner uses it daily, so
+  no keep-alive (owner declined — don't build one). If it pauses, Restore in the dashboard. Claude has no working Supabase access: the `api.supabase.com` secret in the
   "hotel-geo" cloud environment was rejected — an `sbp_…` personal access token would be needed.
 - If the admin PIN is lost: set `auth.users.encrypted_password = extensions.crypt('<pin>', extensions.gen_salt('bf'))`
   for `admin@staff.hotelgeo.app` and `staff.pin_derived = false` (+ clear lockout); next login re-derives it.
@@ -17,7 +17,7 @@ Next:
 1. Owner: test suspense + settling purchase, a sales voucher, Excel export; enter real vendors and staff.
 2. Build one of: role management (incl. letting Accounts approve, enforced in DB); milestone 4
    extraction (needs `GEMINI_API_KEY`); milestone 8 hardening (offline drafts, duplicate detection,
-   PWA). Smaller gaps: voucher search page, simpler Sales screen, Supabase keep-alive.
+   PWA). Smaller gaps: voucher search page, simpler Sales screen.
 
 ## Working preferences (owner)
 - Commit and push directly to `main`; no feature branches or PRs.
