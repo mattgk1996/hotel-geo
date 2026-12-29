@@ -6,14 +6,16 @@ import { formatINR } from "@/lib/money";
 import { suspenseSummary } from "@/lib/suspense";
 import { cardClass } from "@/lib/ui";
 import { StatusChip } from "@/components/voucher-list";
+import { CloseSuspenseButton } from "@/components/close-suspense-button";
 
 /** Settlement of a suspense voucher: its purchase vouchers, what's left, and "Add purchase voucher". */
 export async function SuspensePanel({ voucherId, staff }: { voucherId: string; staff: CurrentStaff }) {
   const supabase = await createSupabaseServerClient();
   const s = await suspenseSummary(supabase, voucherId);
   if (!s) return null;
-  const left = s.amount - s.settled - s.inProgress;
-  const canAdd = ["submitted", "approved"].includes(s.status) && (s.createdBy === staff.id || canReview(staff.role));
+  const left = s.amount - s.settled - s.inProgress - s.returned;
+  const canAdd = !s.closedAt && ["submitted", "approved"].includes(s.status) && (s.createdBy === staff.id || canReview(staff.role));
+  const canClose = !s.closedAt && s.status === "approved" && canReview(staff.role);
   const href = (id: string) => (canReview(staff.role) ? `/review/${id}` : `/vouchers/${id}`);
 
   return (
@@ -21,11 +23,18 @@ export async function SuspensePanel({ voucherId, staff }: { voucherId: string; s
       <h2 className="font-semibold">Settlement</h2>
       <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
         {formatINR(s.amount)} given · {formatINR(s.settled)} settled (approved)
-        {s.inProgress > 0 && <> · {formatINR(s.inProgress)} awaiting approval</>} ·{" "}
+        {s.inProgress > 0 && <> · {formatINR(s.inProgress)} awaiting approval</>}
+        {s.closedAt && s.returned > 0 && <> · {formatINR(s.returned)} returned</>} ·{" "}
         <span className={`font-semibold ${left < 0 ? "text-red-700 dark:text-red-400" : ""}`}>
-          {left === 0 ? "fully accounted" : left > 0 ? `${formatINR(left)} left` : `${formatINR(-left)} over`}
+          {s.closedAt ? "closed" : left === 0 ? "fully accounted" : left > 0 ? `${formatINR(left)} left` : `${formatINR(-left)} over`}
         </span>
       </p>
+      {s.closedAt && (
+        <p className="mt-1 text-xs text-zinc-500">
+          Closed {new Date(s.closedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}
+          {s.closeNote && <> · {s.closeNote}</>}
+        </p>
+      )}
       {s.linked.length > 0 && (
         <ul className="mt-3 divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
           {s.linked.map((p) => (
@@ -45,6 +54,9 @@ export async function SuspensePanel({ voucherId, staff }: { voucherId: string; s
       ) : s.status === "draft" ? (
         <p className="mt-2 text-xs text-zinc-500">Submit this suspense voucher first; then add purchase vouchers as bills come in.</p>
       ) : null}
+      {canClose && (s.inProgress > 0
+        ? <p className="mt-3 text-xs text-zinc-500">To close it, first finish the purchase vouchers still in draft or review.</p>
+        : <CloseSuspenseButton id={s.id} returned={Math.max(0, s.amount - s.settled)} />)}
     </section>
   );
 }

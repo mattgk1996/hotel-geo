@@ -33,6 +33,7 @@ const MAX_ROWS = 25;
 const amount = (r: { total_amount: string }) => Number(r.total_amount ?? 0);
 const age = (h: number) => (h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`);
 const shortDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+const istDay = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(iso));
 const span = (from: string, to: string) => (from === to ? shortDate(from) : `${shortDate(from)} – ${shortDate(to)}`);
 
 export default async function DashboardPage(props: PageProps<"/dashboard">) {
@@ -56,8 +57,9 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
       .eq("status", "approved").in("type", SPEND_TYPES).gte("voucher_date", prev.from < range.from ? prev.from : range.from).lte("voucher_date", range.to)
       .order("id").range(a, b).overrideTypes<Row[], { merge: false }>()),
     // Approved suspense vouchers and the approved purchases settling them (all time).
-    fetchAll<{ id: string; type: string; voucher_date: string; total_amount: string; suspense_id: string | null }>((a, b) => supabase.from("vouchers")
-      .select("id, type, voucher_date, total_amount, suspense_id").eq("status", "approved")
+    fetchAll<{ id: string; type: string; voucher_date: string; total_amount: string; suspense_id: string | null;
+      suspense_returned: string | null; suspense_closed_at: string | null }>((a, b) => supabase.from("vouchers")
+      .select("id, type, voucher_date, total_amount, suspense_id, suspense_returned, suspense_closed_at").eq("status", "approved")
       .or("type.eq.suspense_voucher,suspense_id.not.is.null").order("id").range(a, b)),
     supabase.from("vouchers").select("total_amount, created_at").eq("status", "submitted")
       .order("created_at", { ascending: true }).limit(1000),
@@ -78,13 +80,18 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
   const pct = pctChange(total, totalPrev);
 
   const pending = pendingQ.data ?? [];
-  const suspenseGiven = sum(suspenseRows.filter((r) => r.type === "suspense_voucher"), amount);
-  const suspenseOpen = Math.max(0, suspenseGiven - sum(suspenseRows.filter((r) => r.suspense_id), amount));
+  // Open suspense (all time): each unclosed suspense voucher's cash not yet covered by approved bills.
+  const billed = new Map<string, number>();
+  for (const r of suspenseRows) if (r.suspense_id) billed.set(r.suspense_id, (billed.get(r.suspense_id) ?? 0) + amount(r));
+  const suspenseVouchers = suspenseRows.filter((r) => r.type === "suspense_voucher");
+  const suspenseOpen = sum(suspenseVouchers.filter((r) => !r.suspense_closed_at), (r) => Math.max(0, amount(r) - (billed.get(r.id) ?? 0)));
   // Cash outflow counts cash when it leaves: purchases paid directly, plus suspense cash handed out in the
   // range. Purchases settling a suspense voucher were paid from that cash, so they're not counted again.
   const direct = sum(cur.filter((r) => !r.suspense_id), amount);
-  const suspenseGivenInRange = sum(
-    suspenseRows.filter((r) => r.type === "suspense_voucher" && r.voucher_date >= range.from && r.voucher_date <= range.to), amount);
+  const inRange = (d: string) => d >= range.from && d <= range.to;
+  const suspenseGivenInRange = sum(suspenseVouchers.filter((r) => inRange(r.voucher_date)), amount);
+  // Unspent suspense cash handed back comes off the outflow on the day the voucher was closed.
+  const returnedInRange = sum(suspenseVouchers.filter((r) => r.suspense_closed_at && inRange(istDay(r.suspense_closed_at))), (r) => Number(r.suspense_returned ?? 0));
   const flagged = [...(flaggedQ.data ?? []), ...(miscQ.data ?? [])].filter((v, i, a) => a.findIndex((w) => w.id === v.id) === i);
 
   const { key, group } = VIEWS[view];
@@ -132,9 +139,12 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
         <div className="mt-3 flex items-baseline justify-between gap-3 rounded-xl bg-white/10 px-3 py-2">
           <span className="text-sm text-emerald-100">
             Cash outflow
-            <span className="block text-xs">{formatINR(direct)} paid directly + {formatINR(suspenseGivenInRange)} suspense given</span>
+            <span className="block text-xs">
+              {formatINR(direct)} paid directly + {formatINR(suspenseGivenInRange)} suspense given
+              {returnedInRange > 0 && <> − {formatINR(returnedInRange)} returned</>}
+            </span>
           </span>
-          <span className="text-2xl font-semibold tabular-nums">{formatINR(direct + suspenseGivenInRange)}</span>
+          <span className="text-2xl font-semibold tabular-nums">{formatINR(direct + suspenseGivenInRange - returnedInRange)}</span>
         </div>
         <p className="mt-2 text-sm text-emerald-100">
           Expense {pct === null ? `— nothing spent ${prev.label}` : `${pct >= 0 ? "▲" : "▼"} ${Math.abs(pct)}% vs ${prev.label}`} ({formatINR(totalPrev)}, {span(prev.from, prev.to)})

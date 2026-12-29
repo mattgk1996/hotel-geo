@@ -14,7 +14,7 @@ type VRow = {
   staff_note: string | null; accounts_note: string | null; reviewed_at: string | null; created_at: string;
   departments: { name: string } | null; creator: { full_name: string } | null; reviewer: { full_name: string } | null;
   vendors: { name: string } | null; expense_heads: { code: string; name: string } | null; 
-  suspense_id: string | null; voucher_images: { count: number }[];
+  suspense_id: string | null; suspense_returned: string | null; suspense_closed_at: string | null; voucher_images: { count: number }[];
 };
 
 const MONEY = "#,##,##0.00";
@@ -51,7 +51,7 @@ export async function GET(request: Request) {
         staff_note, accounts_note, reviewed_at, created_at, departments(name),
         creator:staff!vouchers_created_by_fkey(full_name), reviewer:staff!vouchers_reviewed_by_fkey(full_name),
         vendors(name), expense_heads(code, name),
-        suspense_id, voucher_images(count)`)
+        suspense_id, suspense_returned, suspense_closed_at, voucher_images(count)`)
       .gte("voucher_date", from).lte("voucher_date", to).order("voucher_date").order("voucher_no").range(a, b)
       .overrideTypes<VRow[], { merge: false }>());
 
@@ -80,7 +80,8 @@ export async function GET(request: Request) {
     { header: "UPI ref", key: "upi" }, { header: "Taxable value", key: "taxable", money: true },
     { header: "CGST", key: "cgst", money: true }, { header: "SGST", key: "sgst", money: true }, { header: "IGST", key: "igst", money: true },
     { header: "Total", key: "total", money: true },
-    { header: "Settles suspense", key: "suspense", width: 16 }, { header: "Flags", key: "flags", width: 18 },
+    { header: "Settles suspense", key: "suspense", width: 16 },
+    { header: "Suspense cash returned", key: "returned", money: true, width: 16 }, { header: "Suspense closed at (IST)", key: "closedAt", width: 17 }, { header: "Flags", key: "flags", width: 18 },
     { header: "Photos", key: "photos", width: 8 }, { header: "Staff note", key: "staffNote", width: 30 },
     { header: "Accounts note", key: "accountsNote", width: 30 }, { header: "Reviewed by", key: "reviewer", width: 16 },
     { header: "Reviewed at (IST)", key: "reviewedAt", width: 17 }, { header: "Created at (IST)", key: "createdAt", width: 17 },
@@ -90,7 +91,8 @@ export async function GET(request: Request) {
     gstin: v.vendor_gstin, invoice: v.invoice_number, headCode: v.expense_heads?.code, head: v.expense_heads?.name,
     mode: v.payment_mode ? PAYMENT_MODE_LABELS[v.payment_mode] : null, chequeNo: v.cheque_number, chequeDate: day(v.cheque_date),
     bank: v.cheque_bank, upi: v.upi_reference, taxable: num(v.taxable_value), cgst: num(v.cgst), sgst: num(v.sgst), igst: num(v.igst),
-    total: num(v.total_amount), suspense: v.suspense_id ? suspenseNo.get(v.suspense_id) : null, flags: v.flags.join(", "),
+    total: num(v.total_amount), suspense: v.suspense_id ? suspenseNo.get(v.suspense_id) : null,
+    returned: num(v.suspense_returned), closedAt: stamp(v.suspense_closed_at), flags: v.flags.join(", "),
     photos: v.voucher_images[0]?.count ?? 0, staffNote: v.staff_note, accountsNote: v.accounts_note,
     reviewer: v.reviewer?.full_name, reviewedAt: stamp(v.reviewed_at), createdAt: stamp(v.created_at),
   })));

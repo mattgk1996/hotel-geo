@@ -5,6 +5,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { UUID_RE } from "@/lib/form";
 import { isValidGstin } from "@/lib/gstin";
 import { cleanText, validateVoucherFields, type VoucherInput } from "@/lib/voucher-fields";
+import { suspenseSummary } from "@/lib/suspense";
 import { headRequired, isVoucherType, parseAmount } from "@/lib/vouchers";
 
 export type ReviewInput = Omit<VoucherInput, "departmentId" | "staffNote" | "suspenseId"> & {
@@ -131,4 +132,35 @@ export async function voidVoucher(id: string, reason: string): Promise<ReviewRes
   if (error) return { ok: false, message: `Couldn't void: ${error.message}` };
   if (!data?.length) return { ok: false, message: "Only approved vouchers can be voided." };
   return { ok: true, message: "Voided." };
+}
+
+/**
+ * Accounts/admin: close an approved suspense voucher once its bills are in. Whatever the approved
+ * purchases don't cover is recorded as cash returned. Purchases still awaiting review must be done first.
+ */
+export async function closeSuspense(id: string, note: string): Promise<ReviewResult> {
+  const me = await requireRole("accounts", "admin");
+  const supabase = await createSupabaseServerClient();
+  if (!UUID_RE.test(id)) return { ok: false, message: "Voucher not found." };
+  const s = await suspenseSummary(supabase, id);
+  if (!s) return { ok: false, message: "Suspense voucher not found." };
+  if (s.closedAt) return { ok: false, message: "This suspense voucher is already closed." };
+  if (s.status !== "approved") return { ok: false, message: "Approve the suspense voucher before closing it." };
+  if (s.inProgress > 0) return { ok: false, message: "Some purchase vouchers against it are still in draft or review. Finish those first." };
+
+  const returned = Math.max(0, Math.round((s.amount - s.settled) * 100) / 100);
+  const { data, error } = await supabase
+    .from("vouchers")
+    .update({
+      suspense_returned: returned,
+      suspense_closed_at: new Date().toISOString(),
+      suspense_closed_by: me.id,
+      suspense_close_note: cleanText(note, 1000) || null,
+    })
+    .eq("id", id)
+    .is("suspense_closed_at", null)
+    .select("id");
+  if (error) return { ok: false, message: `Couldn't close: ${error.message}` };
+  if (!data?.length) return { ok: false, message: "This suspense voucher is already closed." };
+  return { ok: true, message: "Closed." };
 }

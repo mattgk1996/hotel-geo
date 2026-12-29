@@ -11,7 +11,7 @@ export type LinkedPurchase = { id: string; voucher_no: string; status: string; t
  */
 export async function suspenseSummary(supabase: Supabase, id: string) {
   const [{ data: sv }, { data: linked }] = await Promise.all([
-    supabase.from("vouchers").select("id, voucher_no, type, status, total_amount, created_by").eq("id", id).maybeSingle(),
+    supabase.from("vouchers").select("id, voucher_no, type, status, total_amount, created_by, suspense_returned, suspense_closed_at, suspense_close_note").eq("id", id).maybeSingle(),
     supabase.from("vouchers").select("id, voucher_no, status, total_amount, vendor_name_raw")
       .eq("suspense_id", id).order("created_at").overrideTypes<LinkedPurchase[], { merge: false }>(),
   ]);
@@ -26,6 +26,9 @@ export async function suspenseSummary(supabase: Supabase, id: string) {
     amount: Number(sv.total_amount),
     settled: total(["approved"]),
     inProgress: total(["draft", "submitted", "queried"]),
+    closedAt: (sv.suspense_closed_at as string | null) ?? null,
+    returned: Number(sv.suspense_returned ?? 0),
+    closeNote: (sv.suspense_close_note as string | null) ?? null,
     linked: rows,
   };
 }
@@ -36,7 +39,7 @@ export async function suspenseSummary(supabase: Supabase, id: string) {
  */
 export async function openSuspenses(supabase: Supabase, mineOnly: boolean, staffId: string) {
   let q = supabase.from("vouchers").select("id, voucher_no, total_amount, vendor_name_raw, voucher_date")
-    .eq("type", "suspense_voucher").in("status", ["submitted", "approved"])
+    .eq("type", "suspense_voucher").in("status", ["submitted", "approved"]).is("suspense_closed_at", null)
     .order("voucher_date", { ascending: false }).limit(200);
   if (mineOnly) q = q.eq("created_by", staffId);
   const { data: sv } = await q;

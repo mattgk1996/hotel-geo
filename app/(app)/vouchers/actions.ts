@@ -90,10 +90,10 @@ async function settleableSuspense(supabase: Supabase, staff: CurrentStaff, id: s
   if (!UUID.test(id)) return null;
   const { data } = await supabase
     .from("vouchers")
-    .select("id, type, status, created_by, department_id")
+    .select("id, type, status, created_by, department_id, suspense_closed_at")
     .eq("id", id)
     .maybeSingle();
-  if (!data || data.type !== "suspense_voucher" || !["submitted", "approved"].includes(data.status)) return null;
+  if (!data || data.type !== "suspense_voucher" || data.suspense_closed_at || !["submitted", "approved"].includes(data.status)) return null;
   if (data.created_by !== staff.id && !canReview(staff.role)) return null;
   return { id: data.id as string, department_id: data.department_id as string };
 }

@@ -21,7 +21,7 @@ export default async function NewVoucherPage(props: PageProps<"/vouchers/new">) 
   if (suspenseParam) {
     const supabase = await createSupabaseServerClient();
     const s = await suspenseSummary(supabase, suspenseParam);
-    const canSettle = s && ["submitted", "approved"].includes(s.status) && (s.createdBy === staff.id || canReview(staff.role));
+    const canSettle = s && !s.closedAt && ["submitted", "approved"].includes(s.status) && (s.createdBy === staff.id || canReview(staff.role));
     if (!s || !canSettle) {
       return (
         <>

@@ -5,6 +5,8 @@ Next.js-specific agent rules: @AGENTS.md (this is Next.js 16 with Cache Componen
 `node_modules/next/dist/docs/` before using unfamiliar APIs).
 
 ## Status & next steps (updated 2026-12-29 — keep this current)
+- **Pending:** owner must run migration 10 (`20261230000010_suspense_close.sql`) in the SQL Editor —
+  until then New voucher/dashboard/export fail on the missing `suspense_closed_at` column.
 - **Done:** hosted DB is current through migration 9 (owner ran a combined 6+8+9 script in the SQL
   Editor; 5 and 7 earlier). Admin renamed Matthew, PIN reset. Purchase → approve → dashboard tested OK.
 - Supabase Free pauses after ~7 days idle (it did once; logins then fail). Owner uses it daily, so
@@ -128,6 +130,11 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
   pointing back (`/vouchers/new?suspense=<id>`, `lib/suspense.ts`, `components/suspense-panel.tsx`). A new
   purchase can also be tagged from the New voucher form ("Against a suspense voucher", `openSuspenses`:
   submitted/approved with money left; FO sees only their own).
+- **Closing a suspense voucher** (migration 10): accounts/admin, once approved and no linked purchase is in
+  draft/review → `closeSuspense` sets `suspense_returned` (= amount − approved bills, ≥ 0),
+  `suspense_closed_at/by/close_note`. Trigger `guard_suspense_close` limits those fields to accounts/admin.
+  Closed vouchers can't take new purchases; open suspense excludes them; cash outflow subtracts
+  `suspense_returned` on the IST close date.
 - Dashboard spend = approved purchase (+ legacy petty cash); unsettled suspense shows separately.
 - Excel export: `GET /api/export?from&to` (accounts+admin, exceljs) — Vouchers sheet.
 - Supabase caps responses at 1000 rows: use `fetchAll` (`lib/supabase/fetch-all.ts`) for bulk reads.
