@@ -3,7 +3,7 @@ import Link from "next/link";
 import { requireStaff } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { UUID_RE } from "@/lib/form";
-import { suspenseSummary } from "@/lib/suspense";
+import { openSuspenses, suspenseSummary } from "@/lib/suspense";
 import { loadVoucherOptions } from "@/lib/voucher-options";
 import { istToday } from "@/lib/vouchers";
 import { VoucherForm, type SuspenseContext } from "@/components/voucher-form";
@@ -36,6 +36,8 @@ export default async function NewVoucherPage(props: PageProps<"/vouchers/new">) 
   }
 
   const departmentId = suspenseDept ?? staff.departmentId ?? departments?.[0]?.id ?? "";
+  // Otherwise a purchase may be tagged to any open suspense voucher (FO: only their own).
+  const open = suspense ? [] : await openSuspenses(await createSupabaseServerClient(), !canReview(staff.role), staff.id);
 
   return (
     <>
@@ -48,6 +50,7 @@ export default async function NewVoucherPage(props: PageProps<"/vouchers/new">) 
           departments={departments}
           vendors={vendors}
           suspense={suspense}
+          openSuspense={open}
           initial={{
             type: "purchase_bill",
             departmentId,

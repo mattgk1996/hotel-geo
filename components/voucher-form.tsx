@@ -23,7 +23,7 @@ export type HeadOption = { id: string; code: string; name: string; group_name: s
 export type DeptOption = { id: string; name: string };
 export type VendorOption = { id: string; name: string; default_head_id: string | null };
 /** The suspense voucher a new purchase voucher settles. */
-export type SuspenseContext = { id: string; voucherNo: string; amount: number; settled: number };
+export type SuspenseContext = { id: string; voucherNo: string; amount: number; settled: number; party?: string };
 export type Fields = Omit<VoucherInput, "id">;
 
 type NewPage = { key: string; blob: Blob; width: number; height: number; url: string };
@@ -39,6 +39,7 @@ export function VoucherForm({
   departments,
   vendors,
   suspense,
+  openSuspense = [],
   queried = false,
 }: {
   voucherId?: string;
@@ -49,6 +50,8 @@ export function VoucherForm({
   departments?: DeptOption[];
   vendors: VendorOption[];
   suspense?: SuspenseContext;
+  /** Open suspense voucher a new purchase can be tagged to (shown only when creating). */
+  openSuspense?: SuspenseContext[];
   queried?: boolean;
 }) {
   const router = useRouter();
@@ -79,6 +82,17 @@ export function VoucherForm({
   const set = (k: keyof Fields) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }));
 
   const linked = !!suspense || !!initial.suspenseId;
+  const canTag = !linked && !voucherId && type === "purchase_bill" && openSuspense.length > 0;
+  const tagged = canTag ? openSuspense.find((s) => s.id === f.suspenseId) : undefined;
+
+  function tagSuspense(value: string) {
+    const s = openSuspense.find((x) => x.id === value);
+    setF((prev) => ({
+      ...prev,
+      suspenseId: s?.id,
+      amount: s && !prev.amount ? String(Math.round((s.amount - s.settled) * 100) / 100) : prev.amount,
+    }));
+  }
   const pickVendor = type !== "suspense_voucher" && direction === "out";
 
   function changeType(next: VoucherType) {
@@ -88,6 +102,7 @@ export function VoucherForm({
       return {
         ...s,
         type: next,
+        suspenseId: next === "purchase_bill" ? s.suspenseId : undefined,
         headId: keepHead ? s.headId : "",
         vendorId: keepVendor ? s.vendorId : "",
       };
@@ -210,6 +225,26 @@ export function VoucherForm({
             ))}
           </div>
         </fieldset>
+      )}
+
+      {canTag && (
+        <label className="flex flex-col gap-1">
+          <span className={label}>Against a suspense voucher (optional)</span>
+          <select value={f.suspenseId ?? ""} onChange={(e) => tagSuspense(e.target.value)} disabled={!!id} className={field}>
+            <option value="">None — a normal purchase</option>
+            {openSuspense.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.voucherNo}{s.party ? ` · ${s.party}` : ""} · {formatINR(s.amount - s.settled)} left
+              </option>
+            ))}
+          </select>
+          {tagged && (
+            <span className="text-sm text-sky-800 dark:text-sky-300">
+              Settles {tagged.voucherNo}: {formatINR(tagged.amount)} given, {formatINR(tagged.settled)} already billed,{" "}
+              {formatINR(tagged.amount - tagged.settled)} left.
+            </span>
+          )}
+        </label>
       )}
 
       {/* Photos */}
@@ -344,7 +379,7 @@ export function VoucherForm({
             </label>
           </>
         )}
-        {departments && departments.length > 0 && !linked && (
+        {departments && departments.length > 0 && !linked && !tagged && (
           <label className="flex flex-col gap-1">
             <span className={label}>Department</span>
             <select value={f.departmentId} onChange={set("departmentId")} disabled={!!id} className={field}>

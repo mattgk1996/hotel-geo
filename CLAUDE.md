@@ -122,7 +122,9 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
 - Purchase vouchers pick the vendor from the vendor master (or "Not in list" free text); the vendor's
   default head pre-fills the head.
 - Suspense vouchers need no photo or head. They're settled by purchase vouchers with `suspense_id`
-  pointing back (`/vouchers/new?suspense=<id>`, `lib/suspense.ts`, `components/suspense-panel.tsx`).
+  pointing back (`/vouchers/new?suspense=<id>`, `lib/suspense.ts`, `components/suspense-panel.tsx`). A new
+  purchase can also be tagged from the New voucher form ("Against a suspense voucher", `openSuspenses`:
+  submitted/approved with money left; FO sees only their own).
 - Dashboard spend = approved purchase (+ legacy petty cash); unsettled suspense shows separately.
 - Excel export: `GET /api/export?from&to` (accounts+admin, exceljs) — Vouchers sheet.
 - Supabase caps responses at 1000 rows: use `fetchAll` (`lib/supabase/fetch-all.ts`) for bulk reads.

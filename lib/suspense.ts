@@ -29,3 +29,24 @@ export async function suspenseSummary(supabase: Supabase, id: string) {
     linked: rows,
   };
 }
+
+/**
+ * Suspense vouchers a new purchase can be tagged to: submitted or approved, with money still unbilled
+ * (amount minus purchases already linked that aren't rejected/void). RLS limits FO to their own.
+ */
+export async function openSuspenses(supabase: Supabase, mineOnly: boolean, staffId: string) {
+  let q = supabase.from("vouchers").select("id, voucher_no, total_amount, vendor_name_raw, voucher_date")
+    .eq("type", "suspense_voucher").in("status", ["submitted", "approved"])
+    .order("voucher_date", { ascending: false }).limit(200);
+  if (mineOnly) q = q.eq("created_by", staffId);
+  const { data: sv } = await q;
+  if (!sv?.length) return [];
+  const { data: linked } = await supabase.from("vouchers").select("suspense_id, total_amount")
+    .in("suspense_id", sv.map((s) => s.id)).in("status", ["draft", "submitted", "queried", "approved"]);
+  const used = new Map<string, number>();
+  for (const l of linked ?? []) used.set(l.suspense_id as string, (used.get(l.suspense_id as string) ?? 0) + Number(l.total_amount));
+  return sv
+    .map((s) => ({ id: s.id as string, voucherNo: s.voucher_no as string, amount: Number(s.total_amount),
+      settled: used.get(s.id as string) ?? 0, party: (s.vendor_name_raw as string | null) ?? undefined }))
+    .filter((s) => s.amount - s.settled > 0);
+}
