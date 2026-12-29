@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FormMessage } from "@/components/pin-input";
 import { compressImage } from "@/lib/compress-image";
@@ -73,6 +73,21 @@ export function VoucherForm({
     pagesRef.current = pages;
   }, [pages]);
   useEffect(() => () => pagesRef.current.forEach((p) => URL.revokeObjectURL(p.url)), []);
+
+  // Next keeps visited pages alive (React Activity), so "New voucher" would still hold the voucher
+  // just saved. After a successful save of a new voucher, start fresh once this page is hidden.
+  const resetOnHide = useRef(false);
+  useLayoutEffect(() => () => {
+    if (!resetOnHide.current || voucherId) return;
+    resetOnHide.current = false;
+    pagesRef.current.forEach((p) => URL.revokeObjectURL(p.url));
+    setId(undefined);
+    setF(initial);
+    setPages([]);
+    setUploadedCount(0);
+    setError(null);
+    setOtherVendor(false);
+  }, [initial, voucherId]);
 
   const type = f.type as VoucherType;
   const direction = headDirectionFor(type);
@@ -193,6 +208,7 @@ export function VoucherForm({
         const sub = await submitVoucher(saved.id);
         if (!sub.ok) return setError(sub.message);
       }
+      resetOnHide.current = true;
       router.push(`/vouchers/${saved.id}`);
     } catch {
       setError("Network problem. Check your connection and try again — nothing is lost.");

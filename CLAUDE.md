@@ -85,6 +85,8 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
 ## Capture (milestone 3)
 - `components/voucher-form.tsx` (client): type, photos (camera/gallery, retake, max 4), and manual
   fields incl. expense head. Photos are compressed in the browser (`lib/compress-image.ts`, ~1600px JPEG).
+  Next keeps visited pages alive (React Activity): the form resets itself in a `useLayoutEffect` cleanup after
+  a successful save of a new voucher, so New voucher doesn't reopen the last one. Watch for this in other forms.
 - Actions in `app/(app)/vouchers/actions.ts`: `saveVoucher` (create draft / update own draft or
   queried), `uploadVoucherPage` (one page per call; `serverActions.bodySizeLimit` is 2mb),
   `submitVoucher` (needs photo unless `collection`, amount > 0, head).
