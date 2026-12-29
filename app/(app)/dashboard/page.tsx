@@ -16,6 +16,8 @@ type Row = {
 type Flagged = { id: string; voucher_no: string; total_amount: string; flags: string[]; vendor_name_raw: string | null };
 
 const RANGE_LABELS: Record<RangeKey, string> = { today: "Today", week: "This week", month: "This month", custom: "Custom" };
+/** Header for the comparison column; month and week compare the same days so far. */
+const PREV_LABELS: Record<RangeKey, string> = { today: "Yesterday", week: "Last week", month: "Last month", custom: "Before" };
 const FLAG_LABELS: Record<string, string> = { duplicate_suspect: "Possible duplicate", amount_mismatch: "Amount mismatch" };
 
 /** The ways to break spend down; `group` (heads only) adds subtotal rows. */
@@ -157,7 +159,7 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
                 <th className="py-2 text-left font-normal">{VIEWS[view].label}</th>
                 <th className="py-2 text-right font-normal">{range.label}</th>
                 <th className="hidden py-2 text-right font-normal sm:table-cell">Share</th>
-                <th className="py-2 text-right font-normal" title={span(prev.from, prev.to)}>Before</th>
+                <th className="py-2 text-right font-normal" title={span(prev.from, prev.to)}>{PREV_LABELS[range.key]}</th>
                 <th className="py-2 text-right font-normal">Change</th>
               </tr>
             </thead>
@@ -199,7 +201,7 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
           </table>
         )}
         <p className="mt-3 text-xs text-zinc-500">
-          “Before” is {prev.label} ({span(prev.from, prev.to)}). ▲ red = spent more, ▼ green = spent less, ⚠ = up 50% or more and at least ₹5,000. Tap a row for its vouchers.
+          “{PREV_LABELS[range.key]}” is {prev.label} ({span(prev.from, prev.to)}). ▲ red = spent more, ▼ green = spent less, ⚠ = up 50% or more and at least ₹5,000. Tap a row for its vouchers.
         </p>
       </section>
 
