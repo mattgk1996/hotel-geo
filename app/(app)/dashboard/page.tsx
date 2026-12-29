@@ -10,7 +10,7 @@ import { fetchAll } from "@/lib/supabase/fetch-all";
 
 type Row = {
   id: string; voucher_no: string; voucher_date: string; total_amount: string; payment_mode: PaymentMode | null;
-  vendor_name_raw: string | null; vendors: { name: string } | null;
+  vendor_name_raw: string | null; suspense_id: string | null; vendors: { name: string } | null;
   expense_heads: { name: string; group_name: string } | null; departments: { name: string } | null;
 };
 type Flagged = { id: string; voucher_no: string; total_amount: string; flags: string[]; vendor_name_raw: string | null };
@@ -52,7 +52,7 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
 
   const [rows, suspenseRows, pendingQ, flaggedQ, miscQ] = await Promise.all([
     fetchAll<Row>((a, b) => supabase.from("vouchers")
-      .select("id, voucher_no, voucher_date, total_amount, payment_mode, vendor_name_raw, vendors(name), expense_heads(name, group_name), departments(name)")
+      .select("id, voucher_no, voucher_date, total_amount, payment_mode, vendor_name_raw, suspense_id, vendors(name), expense_heads(name, group_name), departments(name)")
       .eq("status", "approved").in("type", SPEND_TYPES).gte("voucher_date", prev.from < range.from ? prev.from : range.from).lte("voucher_date", range.to)
       .order("id").range(a, b).overrideTypes<Row[], { merge: false }>()),
     // Approved suspense vouchers and the approved purchases settling them (all time).
@@ -80,13 +80,11 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
   const pending = pendingQ.data ?? [];
   const suspenseGiven = sum(suspenseRows.filter((r) => r.type === "suspense_voucher"), amount);
   const suspenseOpen = Math.max(0, suspenseGiven - sum(suspenseRows.filter((r) => r.suspense_id), amount));
-  // Cash outflow for the range = approved expense + suspense given in the range that bills don't cover yet.
-  const billed = new Map<string, number>();
-  for (const r of suspenseRows) if (r.suspense_id) billed.set(r.suspense_id, (billed.get(r.suspense_id) ?? 0) + amount(r));
-  const openInRange = sum(
-    suspenseRows.filter((r) => r.type === "suspense_voucher" && r.voucher_date >= range.from && r.voucher_date <= range.to),
-    (r) => Math.max(0, amount(r) - (billed.get(r.id) ?? 0)),
-  );
+  // Cash outflow counts cash when it leaves: purchases paid directly, plus suspense cash handed out in the
+  // range. Purchases settling a suspense voucher were paid from that cash, so they're not counted again.
+  const direct = sum(cur.filter((r) => !r.suspense_id), amount);
+  const suspenseGivenInRange = sum(
+    suspenseRows.filter((r) => r.type === "suspense_voucher" && r.voucher_date >= range.from && r.voucher_date <= range.to), amount);
   const flagged = [...(flaggedQ.data ?? []), ...(miscQ.data ?? [])].filter((v, i, a) => a.findIndex((w) => w.id === v.id) === i);
 
   const { key, group } = VIEWS[view];
@@ -134,9 +132,9 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
         <div className="mt-3 flex items-baseline justify-between gap-3 rounded-xl bg-white/10 px-3 py-2">
           <span className="text-sm text-emerald-100">
             Cash outflow
-            <span className="block text-xs">expense + {formatINR(openInRange)} open suspense given {range.key === "custom" ? "in these dates" : range.label.toLowerCase()}</span>
+            <span className="block text-xs">{formatINR(direct)} paid directly + {formatINR(suspenseGivenInRange)} suspense given</span>
           </span>
-          <span className="text-2xl font-semibold tabular-nums">{formatINR(total + openInRange)}</span>
+          <span className="text-2xl font-semibold tabular-nums">{formatINR(direct + suspenseGivenInRange)}</span>
         </div>
         <p className="mt-2 text-sm text-emerald-100">
           Expense {pct === null ? `— nothing spent ${prev.label}` : `${pct >= 0 ? "▲" : "▼"} ${Math.abs(pct)}% vs ${prev.label}`} ({formatINR(totalPrev)}, {span(prev.from, prev.to)})

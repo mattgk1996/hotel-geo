@@ -105,8 +105,8 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
 - Cash floats were removed at the owner's request (migration 9 drops `cash_floats`, `float_topups`,
   `vouchers.float_id` and the balance triggers). Don't reintroduce them.
 - Dashboard (`/dashboard`, accounts+admin) is a **spend table** (owner picked it over charts): one range (default **today**)
-  vs `previousRange`; headline expense plus **cash outflow** = expense + open suspense given in the range
-  (suspense amount − approved linked purchases), a table by head (grouped, subtotals) / vendor / department /
+  vs `previousRange`; headline expense plus **cash outflow** = approved purchases *not* settling a suspense
+  voucher + approved suspense vouchers given in the range (cash counted once, when it leaves), a table by head (grouped, subtotals) / vendor / department /
   payment mode with share and change (⚠ at +50% and +₹5,000), tap a row (`?sel=`) for its vouchers; flags list. Spend = approved `petty_cash_expense` + `purchase_bill` (`lib/dashboard.ts`). Live via Realtime (`components/live-refresh.tsx`,
   `supabase_realtime` publication in migration 6) → `router.refresh()`.
 - Masters live under `/admin` (staff, departments, heads); vendors at `/vendors` (accounts+admin).
