@@ -14,7 +14,7 @@ type VRow = {
   staff_note: string | null; accounts_note: string | null; reviewed_at: string | null; created_at: string;
   departments: { name: string } | null; creator: { full_name: string } | null; reviewer: { full_name: string } | null;
   vendors: { name: string } | null; expense_heads: { code: string; name: string } | null; 
-  suspense: { voucher_no: string } | null; voucher_images: { count: number }[];
+  suspense_id: string | null; voucher_images: { count: number }[];
 };
 
 const MONEY = "#,##,##0.00";
@@ -51,9 +51,19 @@ export async function GET(request: Request) {
         staff_note, accounts_note, reviewed_at, created_at, departments(name),
         creator:staff!vouchers_created_by_fkey(full_name), reviewer:staff!vouchers_reviewed_by_fkey(full_name),
         vendors(name), expense_heads(code, name),
-        suspense:vouchers!vouchers_suspense_id_fkey(voucher_no), voucher_images(count)`)
+        suspense_id, voucher_images(count)`)
       .gte("voucher_date", from).lte("voucher_date", to).order("voucher_date").order("voucher_no").range(a, b)
       .overrideTypes<VRow[], { merge: false }>());
+
+  // Voucher numbers of the suspense vouchers that purchases settle (looked up separately: PostgREST
+  // can't embed this self-reference reliably).
+  const suspenseIds = [...new Set(vouchers.map((v) => v.suspense_id).filter((x): x is string => !!x))];
+  const suspenseNo = new Map<string, string>();
+  for (let i = 0; i < suspenseIds.length; i += 200) {
+    const { data, error } = await supabase.from("vouchers").select("id, voucher_no").in("id", suspenseIds.slice(i, i + 200));
+    if (error) throw new Error(error.message);
+    for (const r of data ?? []) suspenseNo.set(r.id, r.voucher_no);
+  }
 
   const wb = new ExcelJS.Workbook();
   wb.created = new Date();
@@ -80,7 +90,7 @@ export async function GET(request: Request) {
     gstin: v.vendor_gstin, invoice: v.invoice_number, headCode: v.expense_heads?.code, head: v.expense_heads?.name,
     mode: v.payment_mode ? PAYMENT_MODE_LABELS[v.payment_mode] : null, chequeNo: v.cheque_number, chequeDate: day(v.cheque_date),
     bank: v.cheque_bank, upi: v.upi_reference, taxable: num(v.taxable_value), cgst: num(v.cgst), sgst: num(v.sgst), igst: num(v.igst),
-    total: num(v.total_amount), suspense: v.suspense?.voucher_no, flags: v.flags.join(", "),
+    total: num(v.total_amount), suspense: v.suspense_id ? suspenseNo.get(v.suspense_id) : null, flags: v.flags.join(", "),
     photos: v.voucher_images[0]?.count ?? 0, staffNote: v.staff_note, accountsNote: v.accounts_note,
     reviewer: v.reviewer?.full_name, reviewedAt: stamp(v.reviewed_at), createdAt: stamp(v.created_at),
   })));
