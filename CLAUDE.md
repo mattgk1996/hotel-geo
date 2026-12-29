@@ -101,8 +101,7 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
 - Cash floats were removed at the owner's request (migration 9 drops `cash_floats`, `float_topups`,
   `vouchers.float_id` and the balance triggers). Don't reintroduce them.
 - Dashboard (`/dashboard`, admin): one range (default this month) drives tiles, trend and breakdowns;
-  compared with `previousRange`. Spend = approved `petty_cash_expense` + `purchase_bill`, sales = approved
-  `sales_voucher` (`lib/dashboard.ts`). Live via Realtime (`components/live-refresh.tsx`,
+  compared with `previousRange`. Spend = approved `petty_cash_expense` + `purchase_bill` (`lib/dashboard.ts`). Live via Realtime (`components/live-refresh.tsx`,
   `supabase_realtime` publication in migration 6) → `router.refresh()`.
 - Masters live under `/admin` (staff, departments, heads); vendors at `/vendors` (accounts+admin).
 - No Home screen (owner): `/home` redirects via `homeFor(role)` (admin → `/dashboard`, others → `/vouchers`).
@@ -111,8 +110,9 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
 - Shared form bits: `components/action-form.tsx` (useActionState wrapper), `lib/form.ts`, `lib/ui.ts`.
 
 ## Voucher types (owner update, Nov 2026)
-- New vouchers: **Sales voucher** or **Expense voucher → Purchase voucher (`purchase_bill`) / Suspense
-  voucher (`suspense_voucher`)** — `CAPTURE_TYPES` in `lib/vouchers.ts`. Other enum values are legacy only.
+- **Expense management only** (owner, Dec 2026): new vouchers are **Purchase voucher (`purchase_bill`)** or
+  **Suspense voucher (`suspense_voucher`)** — `CAPTURE_TYPES` in `lib/vouchers.ts`. No sales or income:
+  income heads are hidden from forms and the heads master. Other enum values are legacy only.
 - Purchase vouchers pick the vendor from the vendor master (or "Not in list" free text); the vendor's
   default head pre-fills the head.
 - Suspense vouchers need no photo or head. They're settled by purchase vouchers with `suspense_id`

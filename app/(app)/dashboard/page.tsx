@@ -22,7 +22,6 @@ type Flagged = { id: string; voucher_no: string; total_amount: string; flags: st
 const RANGE_LABELS: Record<RangeKey, string> = { today: "Today", yesterday: "Yesterday", week: "This week", month: "This month", custom: "Custom" };
 const n = (x: string | number | null | undefined) => Number(x ?? 0);
 const amount = (r: { total_amount: string }) => n(r.total_amount);
-const isSpend = (r: { type: string }) => (SPEND_TYPES as readonly string[]).includes(r.type);
 const age = (h: number) => (h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`);
 const FLAG_LABELS: Record<string, string> = { duplicate_suspect: "Possible duplicate", amount_mismatch: "Amount mismatch" };
 
@@ -42,7 +41,7 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
   const [rows, suspenseRows, pendingQ, flaggedQ, miscQ, recentQ] = await Promise.all([
     fetchAll<Row>((a, b) => supabase.from("vouchers")
       .select("type, voucher_date, total_amount, payment_mode, vendor_name_raw, vendors(name), expense_heads(name), departments(name)")
-      .eq("status", "approved").in("type", [...SPEND_TYPES, "sales_voucher"]).gte("voucher_date", fetchFrom).lte("voucher_date", range.to)
+      .eq("status", "approved").in("type", SPEND_TYPES).gte("voucher_date", fetchFrom).lte("voucher_date", range.to)
       .order("id").range(a, b).overrideTypes<Row[], { merge: false }>()),
     // Approved suspense vouchers and the approved purchases settling them (all time).
     fetchAll<{ type: string; total_amount: string; suspense_id: string | null }>((a, b) => supabase.from("vouchers")
@@ -65,11 +64,9 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
   const within = (from: string, to: string) => rows.filter((r) => r.voucher_date >= from && r.voucher_date <= to);
   const cur = within(range.from, range.to);
   const before = within(prev.from, prev.to);
-  const spend = cur.filter(isSpend);
+  const spend = cur;
   const spendTotal = sum(spend, amount);
-  const salesTotal = sum(cur.filter((r) => r.type === "sales_voucher"), amount);
-  const spendPrev = sum(before.filter(isSpend), amount);
-  const salesPrev = sum(before.filter((r) => r.type === "sales_voucher"), amount);
+  const spendPrev = sum(before, amount);
 
   const suspenseGiven = sum(suspenseRows.filter((r) => r.type === "suspense_voucher"), amount);
   const suspenseSettled = sum(suspenseRows.filter((r) => r.suspense_id), amount);
@@ -114,20 +111,18 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
         <button className={`rounded-full px-3 py-1.5 text-sm ${range.key === "custom" ? "bg-emerald-700 text-white" : "border border-zinc-300 dark:border-zinc-700"}`}>Apply</button>
       </form>
 
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <Tile label={`Spend · ${range.label}`} value={formatINR(spendTotal)} sub={change(spendTotal, spendPrev, prev.label)} />
-        <Tile label={`Sales · ${range.label}`} value={formatINR(salesTotal)} sub={change(salesTotal, salesPrev, prev.label)} />
         <Tile label="Waiting for your review" value={String(pending.length)} href="/review"
           sub={pending.length ? `${formatINR(sum(pending, amount))} · oldest ${age(hoursSince(pending[0].created_at))}` : "All clear"} />
         <Tile label="Suspense outstanding" value={formatINR(Math.max(0, suspenseGiven - suspenseSettled))}
           sub={suspenseCount ? `${formatINR(suspenseGiven)} given · ${formatINR(suspenseSettled)} billed` : "None"} />
       </section>
 
-      <Card title="Daily spend and sales" note={trend.from === range.from ? range.label : "Last 14 days"}>
-        <TrendChart days={days} label="Daily approved spend and sales"
+      <Card title="Daily spend" note={trend.from === range.from ? range.label : "Last 14 days"}>
+        <TrendChart days={days} label="Daily approved spend"
           series={[
-            { name: "Spend", color: "var(--series-spend)", values: byDay(isSpend) },
-            { name: "Sales", color: "var(--series-sales)", values: byDay((r) => r.type === "sales_voucher") },
+            { name: "Spend", color: "var(--series-spend)", values: byDay(() => true) },
           ]} />
       </Card>
 

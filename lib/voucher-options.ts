@@ -7,7 +7,7 @@ import type { DeptOption, HeadOption, VendorOption } from "@/components/voucher-
 export async function loadVoucherOptions(staff: CurrentStaff) {
   const supabase = await createSupabaseServerClient();
   const [heads, depts, vendors] = await Promise.all([
-    supabase.from("expense_heads").select("id, code, name, group_name, direction").eq("active", true)
+    supabase.from("expense_heads").select("id, code, name, group_name, direction").eq("active", true).eq("direction", "out")
       .order("sort_order").order("name").overrideTypes<HeadOption[], { merge: false }>(),
     staff.role === "staff"
       ? Promise.resolve({ data: null })

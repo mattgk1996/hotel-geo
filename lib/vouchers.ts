@@ -24,11 +24,11 @@ export const VOUCHER_TYPE_LABELS: Record<VoucherType, string> = {
 };
 
 /**
- * Types offered when creating a voucher: Sales, or Expense → Purchase / Suspense.
+ * Types offered when creating a voucher: Purchase or Suspense (this is an expense-only app).
  * The other types remain only for vouchers created before this change.
  */
-export const CAPTURE_TYPES = ["purchase_bill", "suspense_voucher", "sales_voucher"] as const;
-export const EXPENSE_TYPES = ["purchase_bill", "suspense_voucher"] as const;
+export const CAPTURE_TYPES = ["purchase_bill", "suspense_voucher"] as const;
+export const EXPENSE_TYPES = CAPTURE_TYPES;
 
 export function isCaptureType(v: unknown): boolean {
   return typeof v === "string" && (CAPTURE_TYPES as readonly string[]).includes(v);

@@ -15,13 +15,7 @@ function HeadFields({ h }: { h?: Head }) {
       )}
       <label className="flex flex-col gap-1"><span className={labelClass}>Name</span><input name="name" required defaultValue={h?.name} className={fieldClass} /></label>
       <label className="flex flex-col gap-1"><span className={labelClass}>Group</span><input name="group_name" required defaultValue={h?.group_name} className={fieldClass} /></label>
-      <label className="flex flex-col gap-1">
-        <span className={labelClass}>Kind</span>
-        <select name="direction" defaultValue={h?.direction ?? "out"} className={fieldClass}>
-          <option value="out">Expense (money out)</option>
-          <option value="in">Income (money in)</option>
-        </select>
-      </label>
+      <input type="hidden" name="direction" value="out" />
       <label className="flex flex-col gap-1 sm:col-span-2"><span className={labelClass}>Keyword hints (comma-separated)</span><input name="hints" defaultValue={h?.hints.join(", ")} className={fieldClass} /></label>
       <label className="flex flex-col gap-1"><span className={labelClass}>Sort order</span><input name="sort_order" inputMode="numeric" defaultValue={h?.sort_order ?? 0} className={fieldClass} /></label>
       <label className="flex flex-col gap-1"><span className={labelClass}>Tally ledger (Stage C)</span><input name="tally_ledger_name" defaultValue={h?.tally_ledger_name ?? ""} className={fieldClass} /></label>
@@ -34,7 +28,7 @@ export default async function HeadsPage() {
   await requireRole("admin");
   const supabase = await createSupabaseServerClient();
   const { data } = await supabase.from("expense_heads")
-    .select("id, code, name, group_name, hints, direction, tally_ledger_name, active, sort_order")
+    .select("id, code, name, group_name, hints, direction, tally_ledger_name, active, sort_order").eq("direction", "out")
     .order("sort_order").order("name").overrideTypes<Head[], { merge: false }>();
   const heads = data ?? [];
   const groups = [...new Set(heads.map((h) => h.group_name))];

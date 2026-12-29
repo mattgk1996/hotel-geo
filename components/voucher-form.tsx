@@ -188,7 +188,7 @@ export function VoucherForm({
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Type: Expense (Purchase / Suspense) or Sales */}
+      {/* Type: Purchase or Suspense */}
       {suspense && (
         <p className="rounded-xl bg-sky-50 p-3 text-sm text-sky-900 dark:bg-sky-950 dark:text-sky-200">
           Settling suspense voucher <span className="font-semibold">{suspense.voucherNo}</span> ·{" "}
@@ -200,27 +200,15 @@ export function VoucherForm({
         <fieldset className="flex flex-col gap-2">
           <legend className={label}>Voucher</legend>
           <div className="mt-1 grid grid-cols-2 gap-2">
-            {(["expense", "sales"] as const).map((c) => {
-              const active = c === "sales" ? type === "sales_voucher" : type !== "sales_voucher";
-              return (
-                <button key={c} type="button" onClick={() => changeType(c === "sales" ? "sales_voucher" : "purchase_bill")} className={chip(active, "h-12 font-semibold")}>
-                  {c === "sales" ? "Sales voucher" : "Expense voucher"}
-                </button>
-              );
-            })}
+            {EXPENSE_TYPES.map((t) => (
+              <button key={t} type="button" onClick={() => changeType(t)} className={chip(t === type, "text-sm")}>
+                {VOUCHER_TYPE_LABELS[t]}
+                <span className="block text-xs font-normal text-zinc-500">
+                  {t === "purchase_bill" ? "Bill from a vendor" : "Cash given out; bills come later"}
+                </span>
+              </button>
+            ))}
           </div>
-          {type !== "sales_voucher" && (
-            <div className="grid grid-cols-2 gap-2">
-              {EXPENSE_TYPES.map((t) => (
-                <button key={t} type="button" onClick={() => changeType(t)} className={chip(t === type, "text-sm")}>
-                  {VOUCHER_TYPE_LABELS[t]}
-                  <span className="block text-xs font-normal text-zinc-500">
-                    {t === "purchase_bill" ? "Bill from a vendor" : "Cash given out; bills come later"}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
         </fieldset>
       )}
 
