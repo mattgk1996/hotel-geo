@@ -128,6 +128,8 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
   pointing back (`/vouchers/new?suspense=<id>`, `lib/suspense.ts`, `components/suspense-panel.tsx`). A new
   purchase can also be tagged from the New voucher form ("Against a suspense voucher", `openSuspenses`:
   submitted/approved with money left; FO sees only their own).
+- Type colours: purchase = indigo, suspense = pink (`components/voucher-type.tsx`: chip, row edge, form button).
+  Kept distinct from the status chip colours.
 - **Closing a suspense voucher** (migration 10): accounts/admin, once approved and no linked purchase is in
   draft/review → `closeSuspense` sets `suspense_returned` (= amount − approved bills, ≥ 0),
   `suspense_closed_at/by/close_note`. Trigger `guard_suspense_close` limits those fields to accounts/admin.

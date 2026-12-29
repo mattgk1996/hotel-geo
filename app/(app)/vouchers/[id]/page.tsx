@@ -5,7 +5,8 @@ import { requireStaff } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { loadVoucherOptions } from "@/lib/voucher-options";
 import { formatINR } from "@/lib/money";
-import { PAYMENT_MODE_LABELS, VOUCHER_TYPE_LABELS, type PaymentMode, type VoucherType } from "@/lib/vouchers";
+import { TypeChip } from "@/components/voucher-type";
+import { PAYMENT_MODE_LABELS, type PaymentMode, type VoucherType } from "@/lib/vouchers";
 import { VoucherForm } from "@/components/voucher-form";
 import { StatusChip } from "@/components/voucher-list";
 import { VoucherHistory } from "@/components/voucher-history";
@@ -66,9 +67,9 @@ export default async function VoucherPage(props: PageProps<"/vouchers/[id]">) {
           <Link href={`/review/${v.id}`} className="ml-3 text-sm font-medium text-emerald-700">Open in review →</Link>
         )}
         <h1 className="mt-1 flex flex-wrap items-center gap-2 text-2xl font-semibold">
-          {v.voucher_no} <StatusChip status={v.status} />
+          {v.voucher_no} <TypeChip type={v.type} /> <StatusChip status={v.status} />
         </h1>
-        <p className="text-sm text-zinc-500">{VOUCHER_TYPE_LABELS[v.type]} · {v.departments?.name}</p>
+        <p className="text-sm text-zinc-500">{v.departments?.name}</p>
       </div>
 
       {v.suspense_id && <SettlesLink suspenseId={v.suspense_id} reviewer={canReview(staff.role)} />}

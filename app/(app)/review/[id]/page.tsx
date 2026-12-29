@@ -6,7 +6,8 @@ import { UUID_RE } from "@/lib/form";
 import { formatINR } from "@/lib/money";
 import { signedPhotoUrls } from "@/lib/voucher-photos";
 import { loadVoucherOptions } from "@/lib/voucher-options";
-import { VOUCHER_TYPE_LABELS, type VoucherType } from "@/lib/vouchers";
+import { TypeChip } from "@/components/voucher-type";
+import { type VoucherType } from "@/lib/vouchers";
 import { StatusChip } from "@/components/voucher-list";
 import { VoucherHistory } from "@/components/voucher-history";
 import { SettlesLink, SuspensePanel } from "@/components/suspense-panel";
@@ -52,10 +53,10 @@ export default async function ReviewVoucherPage(props: PageProps<"/review/[id]">
       <div>
         <Link href="/review" className="text-sm text-zinc-500">← Review queue</Link>
         <h1 className="mt-1 flex flex-wrap items-center gap-2 text-2xl font-semibold">
-          {v.voucher_no} <StatusChip status={v.status} />
+          {v.voucher_no} <TypeChip type={v.type} /> <StatusChip status={v.status} />
         </h1>
         <p className="text-sm text-zinc-500">
-          {VOUCHER_TYPE_LABELS[v.type]} · {v.departments?.name} · by {v.creator?.full_name} · {formatINR(v.total_amount)}
+          {v.departments?.name} · by {v.creator?.full_name} · {formatINR(v.total_amount)}
         </p>
       </div>
 

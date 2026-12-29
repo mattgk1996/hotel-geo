@@ -3,6 +3,7 @@ import { requireRole } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { formatINR } from "@/lib/money";
 import { fieldClass, secondaryButton } from "@/lib/ui";
+import { TypeChip, typeEdge } from "@/components/voucher-type";
 import { STATUS_LABELS, VOUCHER_TYPES, VOUCHER_TYPE_LABELS, type VoucherType } from "@/lib/vouchers";
 import { StatusChip } from "@/components/voucher-list";
 
@@ -74,15 +75,16 @@ export default async function ReviewQueuePage(props: PageProps<"/review">) {
       {!rows?.length ? (
         <p className="text-sm text-zinc-500">Nothing here.</p>
       ) : (
-        <ul className="divide-y divide-zinc-200 rounded-2xl border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+        <ul className="divide-y divide-zinc-200 overflow-hidden rounded-2xl border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
           {rows.map((v) => {
             const misc = v.expense_heads?.code === "MISC" && Number(v.total_amount) > 2000;
             return (
               <li key={v.id}>
-                <Link href={`/review/${v.id}`} className="flex items-start justify-between gap-3 p-3 hover:bg-zinc-50 dark:hover:bg-zinc-900">
+                <Link href={`/review/${v.id}`} className={`flex items-start justify-between gap-3 p-3 hover:bg-zinc-50 dark:hover:bg-zinc-900 ${typeEdge(v.type)}`}>
                   <div className="min-w-0">
                     <p className="truncate font-medium">{v.vendor_name_raw || VOUCHER_TYPE_LABELS[v.type]}</p>
                     <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-500">
+                      <TypeChip type={v.type} />
                       <span>{v.voucher_no}</span>
                       <span>{v.departments?.name}</span>
                       <span>{v.creator?.full_name}</span>

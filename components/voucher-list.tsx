@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { formatINR } from "@/lib/money";
+import { TypeChip, typeEdge } from "@/components/voucher-type";
 import { STATUS_LABELS, VOUCHER_TYPE_LABELS, type VoucherType } from "@/lib/vouchers";
 
 export type VoucherRow = {
@@ -39,13 +40,14 @@ export function VoucherList({ title, rows, empty, showNote }: { title?: string; 
       {rows.length === 0 ? (
         <p className="text-sm text-zinc-500">{empty}</p>
       ) : (
-        <ul className="divide-y divide-zinc-200 rounded-2xl border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+        <ul className="divide-y divide-zinc-200 overflow-hidden rounded-2xl border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
           {rows.map((v) => (
             <li key={v.id}>
-              <Link href={`/vouchers/${v.id}`} className="flex items-start justify-between gap-3 p-3 active:bg-zinc-50 dark:active:bg-zinc-900">
+              <Link href={`/vouchers/${v.id}`} className={`flex items-start justify-between gap-3 p-3 active:bg-zinc-50 dark:active:bg-zinc-900 ${typeEdge(v.type)}`}>
                 <div className="min-w-0">
                   <p className="truncate font-medium">{v.vendor_name_raw || VOUCHER_TYPE_LABELS[v.type as VoucherType] || v.type}</p>
-                  <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-zinc-500">
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-500">
+                    <TypeChip type={v.type} />
                     <span>{v.voucher_no}</span>
                     {v.voucher_date && <span>{v.voucher_date}</span>}
                     <StatusChip status={v.status} />

@@ -17,6 +17,7 @@ import {
   type VoucherType,
 } from "@/lib/vouchers";
 import { saveVoucher, submitVoucher, uploadVoucherPage } from "@/app/(app)/vouchers/actions";
+import { typePicked } from "@/components/voucher-type";
 import type { VoucherInput } from "@/lib/voucher-fields";
 
 export type HeadOption = { id: string; code: string; name: string; group_name: string; direction: "in" | "out" };
@@ -232,7 +233,7 @@ export function VoucherForm({
           <legend className={label}>Voucher</legend>
           <div className="mt-1 grid grid-cols-2 gap-2">
             {EXPENSE_TYPES.map((t) => (
-              <button key={t} type="button" onClick={() => changeType(t)} className={chip(t === type, "text-sm")}>
+              <button key={t} type="button" onClick={() => changeType(t)} className={t === type ? `rounded-xl border px-3 py-2.5 text-left text-sm ${typePicked(t)}` : chip(false, "text-sm")}>
                 {VOUCHER_TYPE_LABELS[t]}
                 <span className="block text-xs font-normal text-zinc-500">
                   {t === "purchase_bill" ? "Bill from a vendor" : "Cash given out; bills come later"}
