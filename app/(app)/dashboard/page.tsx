@@ -56,8 +56,8 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
       .eq("status", "approved").in("type", SPEND_TYPES).gte("voucher_date", prev.from < range.from ? prev.from : range.from).lte("voucher_date", range.to)
       .order("id").range(a, b).overrideTypes<Row[], { merge: false }>()),
     // Approved suspense vouchers and the approved purchases settling them (all time).
-    fetchAll<{ type: string; total_amount: string; suspense_id: string | null }>((a, b) => supabase.from("vouchers")
-      .select("type, total_amount, suspense_id").eq("status", "approved")
+    fetchAll<{ id: string; type: string; voucher_date: string; total_amount: string; suspense_id: string | null }>((a, b) => supabase.from("vouchers")
+      .select("id, type, voucher_date, total_amount, suspense_id").eq("status", "approved")
       .or("type.eq.suspense_voucher,suspense_id.not.is.null").order("id").range(a, b)),
     supabase.from("vouchers").select("total_amount, created_at").eq("status", "submitted")
       .order("created_at", { ascending: true }).limit(1000),
@@ -80,6 +80,13 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
   const pending = pendingQ.data ?? [];
   const suspenseGiven = sum(suspenseRows.filter((r) => r.type === "suspense_voucher"), amount);
   const suspenseOpen = Math.max(0, suspenseGiven - sum(suspenseRows.filter((r) => r.suspense_id), amount));
+  // Cash outflow for the range = approved expense + suspense given in the range that bills don't cover yet.
+  const billed = new Map<string, number>();
+  for (const r of suspenseRows) if (r.suspense_id) billed.set(r.suspense_id, (billed.get(r.suspense_id) ?? 0) + amount(r));
+  const openInRange = sum(
+    suspenseRows.filter((r) => r.type === "suspense_voucher" && r.voucher_date >= range.from && r.voucher_date <= range.to),
+    (r) => Math.max(0, amount(r) - (billed.get(r.id) ?? 0)),
+  );
   const flagged = [...(flaggedQ.data ?? []), ...(miscQ.data ?? [])].filter((v, i, a) => a.findIndex((w) => w.id === v.id) === i);
 
   const { key, group } = VIEWS[view];
@@ -122,10 +129,17 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
 
       {/* Headline */}
       <section className="rounded-2xl bg-gradient-to-br from-emerald-700 to-emerald-900 p-5 text-white shadow-sm">
-        <p className="text-sm text-emerald-100">Approved spend · {range.label} ({span(range.from, range.to)})</p>
+        <p className="text-sm text-emerald-100">Expense (approved) · {range.label} ({span(range.from, range.to)})</p>
         <p className="mt-1 text-4xl font-semibold tabular-nums">{formatINR(total)}</p>
-        <p className="mt-1 text-sm text-emerald-100">
-          {pct === null ? `Nothing spent ${prev.label}` : `${pct >= 0 ? "▲" : "▼"} ${Math.abs(pct)}% vs ${prev.label}`} ({formatINR(totalPrev)}, {span(prev.from, prev.to)})
+        <div className="mt-3 flex items-baseline justify-between gap-3 rounded-xl bg-white/10 px-3 py-2">
+          <span className="text-sm text-emerald-100">
+            Cash outflow
+            <span className="block text-xs">expense + {formatINR(openInRange)} open suspense given {range.key === "custom" ? "in these dates" : range.label.toLowerCase()}</span>
+          </span>
+          <span className="text-2xl font-semibold tabular-nums">{formatINR(total + openInRange)}</span>
+        </div>
+        <p className="mt-2 text-sm text-emerald-100">
+          Expense {pct === null ? `— nothing spent ${prev.label}` : `${pct >= 0 ? "▲" : "▼"} ${Math.abs(pct)}% vs ${prev.label}`} ({formatINR(totalPrev)}, {span(prev.from, prev.to)})
         </p>
         <div className="mt-3 flex flex-wrap gap-2 text-sm">
           <Link href="/review" className="rounded-full bg-white/15 px-3 py-1 hover:bg-white/25">
@@ -134,7 +148,7 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
               : "Nothing to approve ✓"}
           </Link>
           {suspenseOpen > 0 && (
-            <span className="rounded-full bg-white/15 px-3 py-1">Suspense open · {formatINR(suspenseOpen)}</span>
+            <span className="rounded-full bg-white/15 px-3 py-1">All open suspense · {formatINR(suspenseOpen)}</span>
           )}
           {flagged.length > 0 && (
             <a href="#flags" className="rounded-full bg-amber-300 px-3 py-1 font-medium text-amber-950 hover:bg-amber-200">⚠ {flagged.length} flagged</a>

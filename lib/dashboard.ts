@@ -36,15 +36,15 @@ export function resolveRange(today: string, key: string | undefined, from?: stri
       const dow = (toDate(today).getUTCDay() + 6) % 7; // Monday = 0
       return { key, from: addDays(today, -dow), to: today, label: "This week" };
     }
-    case "today":
-      return { key, from: today, to: today, label: "Today" };
+    case "month":
+      return { key, from: monthStart(today), to: today, label: "This month" };
     case "custom":
       if (from && to && iso.test(from) && iso.test(to) && from <= to && daysBetween(from, to).length <= 366) {
         return { key, from, to, label: `${from} → ${to}` };
       }
       break;
   }
-  return { key: "month", from: monthStart(today), to: today, label: "This month" };
+  return { key: "today", from: today, to: today, label: "Today" };
 }
 
 /** The period to compare a range against: same days last month for "This month", otherwise the
