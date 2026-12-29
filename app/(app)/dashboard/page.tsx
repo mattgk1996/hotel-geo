@@ -15,7 +15,7 @@ type Row = {
 };
 type Flagged = { id: string; voucher_no: string; total_amount: string; flags: string[]; vendor_name_raw: string | null };
 
-const RANGE_LABELS: Record<RangeKey, string> = { today: "Today", yesterday: "Yesterday", week: "This week", month: "This month", custom: "Custom" };
+const RANGE_LABELS: Record<RangeKey, string> = { today: "Today", week: "This week", month: "This month", custom: "Custom" };
 const FLAG_LABELS: Record<string, string> = { duplicate_suspect: "Possible duplicate", amount_mismatch: "Amount mismatch" };
 
 /** The ways to break spend down; `group` (heads only) adds subtotal rows. */
@@ -41,6 +41,8 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
   const prev = previousRange(range);
   const view: ViewKey = (str("by") ?? "") in VIEWS ? (str("by") as ViewKey) : "head";
   const selected = str("sel");
+  // "Custom" stays selected (showing the date pickers) even before valid dates are applied.
+  const shownKey: RangeKey = str("range") === "custom" ? "custom" : range.key;
   const href = (p: { by?: ViewKey; sel?: string }) => dashboardHref(range, p.by ?? view, p.sel);
 
   const supabase = await createSupabaseServerClient();
@@ -80,6 +82,7 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
 
   const { key, group } = VIEWS[view];
   const lines = breakdown(cur, before, key, group);
+  const top = Math.max(0, ...lines.filter((l) => l.kind === "row").map((l) => l.cur));
   const detail = selected ? cur.filter((r) => key(r) === selected).sort((a, b) => b.voucher_date.localeCompare(a.voucher_date)) : [];
 
   return (
@@ -94,41 +97,45 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
         </div>
       </div>
 
-      <form className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <div className="flex rounded-full bg-zinc-100 p-1 dark:bg-zinc-800">
-          {RANGES.filter((r) => r !== "custom").map((r) => (
-            <Link key={r} href={`/dashboard?range=${r}&by=${view}`}
-              className={`rounded-full px-3 py-1 text-sm ${range.key === r ? "bg-white font-medium shadow-sm dark:bg-zinc-950" : "text-zinc-600 dark:text-zinc-400"}`}>
+          {RANGES.map((r) => (
+            <Link key={r} href={r === "custom" ? `/dashboard?range=custom&by=${view}&from=${range.from}&to=${range.to}` : `/dashboard?range=${r}&by=${view}`}
+              className={`rounded-full px-3 py-1 text-sm ${shownKey === r ? "bg-emerald-700 font-medium text-white shadow-sm" : "text-zinc-600 dark:text-zinc-400"}`}>
               {RANGE_LABELS[r]}
             </Link>
           ))}
         </div>
-        <input type="hidden" name="range" value="custom" />
-        <input type="hidden" name="by" value={view} />
-        <input type="date" name="from" defaultValue={range.from} className={`${fieldClass} w-auto py-1.5 text-sm`} aria-label="From" />
-        <span className="text-zinc-400">–</span>
-        <input type="date" name="to" defaultValue={range.to} className={`${fieldClass} w-auto py-1.5 text-sm`} aria-label="To" />
-        <button className={`rounded-full px-3 py-1.5 text-sm ${range.key === "custom" ? "bg-emerald-700 text-white" : "border border-zinc-300 dark:border-zinc-700"}`}>Apply</button>
-      </form>
+        {shownKey === "custom" && (
+          <form className="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="range" value="custom" />
+            <input type="hidden" name="by" value={view} />
+            <input type="date" name="from" defaultValue={range.from} className={`${fieldClass} w-auto py-1.5 text-sm`} aria-label="From" />
+            <span className="text-zinc-400">–</span>
+            <input type="date" name="to" defaultValue={range.to} className={`${fieldClass} w-auto py-1.5 text-sm`} aria-label="To" />
+            <button className="rounded-full bg-emerald-700 px-3 py-1.5 text-sm text-white">Apply</button>
+          </form>
+        )}
+      </div>
 
       {/* Headline */}
-      <section>
-        <p className="text-sm text-zinc-500">Approved spend · {range.label} ({span(range.from, range.to)})</p>
+      <section className="rounded-2xl bg-gradient-to-br from-emerald-700 to-emerald-900 p-5 text-white shadow-sm">
+        <p className="text-sm text-emerald-100">Approved spend · {range.label} ({span(range.from, range.to)})</p>
         <p className="mt-1 text-4xl font-semibold tabular-nums">{formatINR(total)}</p>
-        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="mt-1 text-sm text-emerald-100">
           {pct === null ? `Nothing spent ${prev.label}` : `${pct >= 0 ? "▲" : "▼"} ${Math.abs(pct)}% vs ${prev.label}`} ({formatINR(totalPrev)}, {span(prev.from, prev.to)})
         </p>
         <div className="mt-3 flex flex-wrap gap-2 text-sm">
-          <Link href="/review" className="rounded-full border border-zinc-300 px-3 py-1 hover:border-emerald-600 dark:border-zinc-700">
+          <Link href="/review" className="rounded-full bg-white/15 px-3 py-1 hover:bg-white/25">
             {pending.length
               ? <><span className="font-semibold">{pending.length}</span> to approve · {formatINR(sum(pending, amount))} · oldest {age(hoursSince(pending[0].created_at))} →</>
               : "Nothing to approve ✓"}
           </Link>
           {suspenseOpen > 0 && (
-            <span className="rounded-full border border-zinc-300 px-3 py-1 dark:border-zinc-700">Suspense open · {formatINR(suspenseOpen)}</span>
+            <span className="rounded-full bg-white/15 px-3 py-1">Suspense open · {formatINR(suspenseOpen)}</span>
           )}
           {flagged.length > 0 && (
-            <a href="#flags" className="rounded-full border border-amber-400 px-3 py-1 text-amber-900 dark:border-amber-700 dark:text-amber-200">⚠ {flagged.length} flagged</a>
+            <a href="#flags" className="rounded-full bg-amber-300 px-3 py-1 font-medium text-amber-950 hover:bg-amber-200">⚠ {flagged.length} flagged</a>
           )}
         </div>
       </section>
@@ -138,7 +145,7 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
         <nav className="-mx-1 mb-3 flex gap-1 overflow-x-auto text-sm">
           {(Object.keys(VIEWS) as ViewKey[]).map((v) => (
             <Link key={v} href={href({ by: v })}
-              className={`whitespace-nowrap rounded-lg px-3 py-1.5 ${v === view ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"}`}>
+              className={`whitespace-nowrap rounded-lg px-3 py-1.5 ${v === view ? "bg-emerald-100 font-medium text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-100" : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"}`}>
               By {VIEWS[v].label.toLowerCase()}
             </Link>
           ))}
@@ -156,8 +163,8 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
             </thead>
             <tbody>
               {lines.map((l) => l.kind === "group" ? (
-                <tr key={`g:${l.label}`} className="border-b border-zinc-200 bg-zinc-50 font-medium dark:border-zinc-800 dark:bg-zinc-900">
-                  <td className="py-1.5 pl-1 text-xs uppercase tracking-wide text-zinc-600 dark:text-zinc-400">{l.label}</td>
+                <tr key={`g:${l.label}`} className="border-b border-emerald-100 bg-emerald-50/70 font-medium dark:border-emerald-900/50 dark:bg-emerald-950/30">
+                  <td className="py-1.5 pl-1 text-xs uppercase tracking-wide text-emerald-800 dark:text-emerald-300">{l.label}</td>
                   <td className="py-1.5 text-right">{formatINR(l.cur)}</td>
                   <td className="hidden py-1.5 text-right text-zinc-500 sm:table-cell">{share(l.cur, total)}</td>
                   <td className="py-1.5 text-right text-zinc-500">{formatINR(l.prev)}</td>
@@ -165,10 +172,13 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
                 </tr>
               ) : (
                 <tr key={l.label} className={`border-b border-zinc-100 last:border-0 dark:border-zinc-800/60 ${l.label === selected ? "bg-emerald-50 dark:bg-emerald-950/40" : ""}`}>
-                  <td className="max-w-0 py-2 pr-2">
+                  <td className="max-w-0 py-2 pr-3">
                     {l.cur > 0 && !l.rest ? (
                       <Link href={l.label === selected ? href({}) : `${href({ sel: l.label })}#detail`} className="block truncate hover:underline">{l.label}</Link>
                     ) : <span className="block truncate text-zinc-500">{l.label}</span>}
+                    {top > 0 && l.cur > 0 && (
+                      <span className="mt-1 block h-1.5 rounded-full" style={{ width: `${Math.max(2, (l.cur / top) * 100)}%`, background: "var(--series-spend)" }} />
+                    )}
                   </td>
                   <td className="py-2 text-right">{formatINR(l.cur)}</td>
                   <td className="hidden py-2 text-right text-zinc-500 sm:table-cell">{share(l.cur, total)}</td>
@@ -189,7 +199,7 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
           </table>
         )}
         <p className="mt-3 text-xs text-zinc-500">
-          “Before” is {prev.label} ({span(prev.from, prev.to)}). ⚠ marks a rise of 50% or more and at least ₹5,000. Tap a row for its vouchers.
+          “Before” is {prev.label} ({span(prev.from, prev.to)}). ▲ red = spent more, ▼ green = spent less, ⚠ = up 50% or more and at least ₹5,000. Tap a row for its vouchers.
         </p>
       </section>
 
@@ -269,8 +279,10 @@ function Change({ cur, prev }: { cur: number; prev: number }) {
   if (!prev) return <span className="text-zinc-500">{cur ? "new" : "—"}</span>;
   const pct = Math.round(((cur - prev) / prev) * 100);
   const unusual = pct >= 50 && cur - prev >= 5000;
+  const tone = unusual ? "rounded bg-amber-100 px-1.5 font-medium text-amber-900 dark:bg-amber-900/50 dark:text-amber-200"
+    : pct > 0 ? "text-red-700 dark:text-red-400" : pct < 0 ? "text-emerald-700 dark:text-emerald-400" : "text-zinc-500";
   return (
-    <span className={unusual ? "font-medium text-amber-800 dark:text-amber-300" : "text-zinc-600 dark:text-zinc-400"} title={unusual ? "Unusual rise" : undefined}>
+    <span className={tone} title={unusual ? "Unusual rise" : pct > 0 ? "Spent more" : pct < 0 ? "Spent less" : undefined}>
       {pct === 0 ? "0%" : `${pct > 0 ? "▲" : "▼"}${Math.abs(pct)}%`}{unusual && " ⚠"}
     </span>
   );

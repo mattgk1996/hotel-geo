@@ -5,7 +5,7 @@
  *  "suspense outstanding" instead, so nothing is counted twice. */
 export const SPEND_TYPES = ["petty_cash_expense", "purchase_bill"] as const;
 
-export const RANGES = ["today", "yesterday", "week", "month", "custom"] as const;
+export const RANGES = ["today", "week", "month", "custom"] as const;
 export type RangeKey = (typeof RANGES)[number];
 export type DateRange = { key: RangeKey; from: string; to: string; label: string };
 
@@ -32,10 +32,6 @@ export function daysBetween(from: string, to: string): string[] {
 export function resolveRange(today: string, key: string | undefined, from?: string, to?: string): DateRange {
   const iso = /^\d{4}-\d{2}-\d{2}$/;
   switch (key) {
-    case "yesterday": {
-      const y = addDays(today, -1);
-      return { key, from: y, to: y, label: "Yesterday" };
-    }
     case "week": {
       const dow = (toDate(today).getUTCDay() + 6) % 7; // Monday = 0
       return { key, from: addDays(today, -dow), to: today, label: "This week" };
@@ -56,7 +52,7 @@ export function resolveRange(today: string, key: string | undefined, from?: stri
 export function previousRange(range: DateRange): { from: string; to: string; label: string } {
   if (range.key === "month") return { ...sameDaysLastMonth(range.to), label: "same days last month" };
   const len = daysBetween(range.from, range.to).length;
-  const label = range.key === "today" ? "yesterday" : range.key === "yesterday" ? "the day before"
+  const label = range.key === "today" ? "yesterday"
     : range.key === "week" ? "same days last week" : `previous ${len} days`;
   return { from: addDays(range.from, -len), to: addDays(range.from, -1), label };
 }
