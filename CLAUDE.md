@@ -14,11 +14,11 @@ Next.js-specific agent rules: @AGENTS.md (this is Next.js 16 with Cache Componen
   for `admin@staff.hotelgeo.app` and `staff.pin_derived = false` (+ clear lockout); next login re-derives it.
 
 Next:
-1. Owner: give dashboard feedback (Claude took a first pass Dec 2026); test suspense + settling purchase,
-   a sales voucher, Excel export; enter real vendors and staff.
+1. Owner: give feedback on the spend-table dashboard; test suspense + settling purchase,
+   Excel export; enter real vendors and staff.
 2. Build one of: role management (incl. letting Accounts approve, enforced in DB); milestone 4
    extraction (needs `GEMINI_API_KEY`); milestone 8 hardening (offline drafts, duplicate detection,
-   PWA). Smaller gaps: voucher search page, simpler Sales screen.
+   PWA). Smaller gap: voucher search page.
 
 ## Working preferences (owner)
 - Commit and push directly to `main`; no feature branches or PRs.
@@ -100,8 +100,9 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
   vendor default after 3. Vendor is linked by exact name or GSTIN match (`lib/gstin.ts` checks checksum).
 - Cash floats were removed at the owner's request (migration 9 drops `cash_floats`, `float_topups`,
   `vouchers.float_id` and the balance triggers). Don't reintroduce them.
-- Dashboard (`/dashboard`, admin): one range (default this month) drives tiles, trend and breakdowns;
-  compared with `previousRange`. Spend = approved `petty_cash_expense` + `purchase_bill` (`lib/dashboard.ts`). Live via Realtime (`components/live-refresh.tsx`,
+- Dashboard (`/dashboard`, admin) is a **spend table** (owner picked it over charts): one range (default this
+  month) vs `previousRange`; headline total, a table by head (grouped, subtotals) / vendor / department /
+  payment mode with share and change (⚠ at +50% and +₹5,000), tap a row (`?sel=`) for its vouchers; flags list. Spend = approved `petty_cash_expense` + `purchase_bill` (`lib/dashboard.ts`). Live via Realtime (`components/live-refresh.tsx`,
   `supabase_realtime` publication in migration 6) → `router.refresh()`.
 - Masters live under `/admin` (staff, departments, heads); vendors at `/vendors` (accounts+admin).
 - No Home screen (owner): `/home` redirects via `homeFor(role)` (admin → `/dashboard`, others → `/vouchers`).

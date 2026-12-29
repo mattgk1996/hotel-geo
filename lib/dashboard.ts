@@ -61,10 +61,6 @@ export function previousRange(range: DateRange): { from: string; to: string; lab
   return { from: addDays(range.from, -len), to: addDays(range.from, -1), label };
 }
 
-/** Days shown in the trend chart: the range itself, or the 14 days ending on it when it's shorter than a week. */
-export function trendWindow(range: DateRange): { from: string; to: string } {
-  return daysBetween(range.from, range.to).length >= 7 ? range : { from: addDays(range.to, -13), to: range.to };
-}
 
 /** Percent change from `prev` to `cur`, or null when there's nothing to compare with. */
 export function pctChange(cur: number, prev: number): number | null {
