@@ -4,11 +4,9 @@ Spec: `docs/stage-a-spec.md` (Stage A). Build order is spec §11; **milestones 1
 Next.js-specific agent rules: @AGENTS.md (this is Next.js 16 with Cache Components — read
 `node_modules/next/dist/docs/` before using unfamiliar APIs).
 
-## Status & next steps (updated 2026-12-29 — keep this current)
-- **Pending:** owner must run migration 10 (`20261230000010_suspense_close.sql`) in the SQL Editor —
-  until then New voucher/dashboard/export fail on the missing `suspense_closed_at` column.
-- **Done:** hosted DB is current through migration 9 (owner ran a combined 6+8+9 script in the SQL
-  Editor; 5 and 7 earlier). Admin renamed Matthew, PIN reset. Purchase → approve → dashboard tested OK.
+## Status & next steps (updated 2026-12-30 — keep this current)
+- **Done:** hosted DB is current through migration 10 (owner ran a combined 6+8+9 script and then 10 in
+  the SQL Editor; 5 and 7 earlier). Admin renamed Matthew, PIN reset. Purchase → approve → dashboard tested OK.
 - Supabase Free pauses after ~7 days idle (it did once; logins then fail). Owner uses it daily, so
   no keep-alive (owner declined — don't build one). If it pauses, Restore in the dashboard. Claude has no working Supabase access: the `api.supabase.com` secret in the
   "hotel-geo" cloud environment was rejected — an `sbp_…` personal access token would be needed.
@@ -16,10 +14,10 @@ Next.js-specific agent rules: @AGENTS.md (this is Next.js 16 with Cache Componen
   for `admin@staff.hotelgeo.app` and `staff.pin_derived = false` (+ clear lockout); next login re-derives it.
 
 Next:
-1. Owner: give feedback on the spend-table dashboard; test suspense + settling purchase,
-   Excel export; enter real vendors and staff.
-2. Build one of: milestone 4
-   extraction (needs `GEMINI_API_KEY`); milestone 8 hardening (offline drafts, duplicate detection,
+1. Owner: test roles (FO / Accounts logins), suspense → settle → close; enter real vendors and staff.
+   Owner said closing suspense was "the last thing" for now.
+2. Later, if asked: milestone 4 extraction (recommended Claude Haiku via `ANTHROPIC_API_KEY`, ~₹50/month
+   per 1,000 vouchers; owner hasn't decided); milestone 8 hardening (offline drafts, duplicate detection,
    PWA).
 
 ## Working preferences (owner)
