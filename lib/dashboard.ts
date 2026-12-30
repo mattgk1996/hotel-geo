@@ -86,3 +86,21 @@ export function sum<T>(rows: T[], value: (r: T) => number): number {
 export function hoursSince(iso: string, now = Date.now()): number {
   return Math.max(0, Math.floor((now - new Date(iso).getTime()) / 3_600_000));
 }
+
+type SuspenseRow = { id: string; type: string; voucher_date: string; total_amount: string; suspense_id: string | null };
+
+/** Extra cash paid when bills exceed the suspense cash given (₹300 given, ₹320 bill → ₹20), dated on
+ *  the bill that went over. Takes approved suspense vouchers and approved purchases settling them. */
+export function suspenseTopUps(rows: SuspenseRow[]): { date: string; amount: number }[] {
+  const left = new Map(rows.filter((r) => r.type === "suspense_voucher").map((r) => [r.id, Number(r.total_amount)]));
+  const bills = rows.filter((r) => r.suspense_id && left.has(r.suspense_id))
+    .sort((a, b) => a.voucher_date.localeCompare(b.voucher_date) || a.id.localeCompare(b.id));
+  const out: { date: string; amount: number }[] = [];
+  for (const b of bills) {
+    const before = left.get(b.suspense_id!)!;
+    const over = Number(b.total_amount) - Math.max(0, before);
+    left.set(b.suspense_id!, before - Number(b.total_amount));
+    if (over > 0) out.push({ date: b.voucher_date, amount: Math.round(over * 100) / 100 });
+  }
+  return out;
+}

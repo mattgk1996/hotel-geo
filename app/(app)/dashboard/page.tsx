@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireRole } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { formatINR } from "@/lib/money";
-import { RANGES, SPEND_TYPES, hoursSince, pctChange, previousRange, resolveRange, sum, type DateRange, type RangeKey } from "@/lib/dashboard";
+import { RANGES, SPEND_TYPES, hoursSince, pctChange, previousRange, resolveRange, sum, suspenseTopUps, type DateRange, type RangeKey } from "@/lib/dashboard";
 import { PAYMENT_MODE_LABELS, istToday, type PaymentMode } from "@/lib/vouchers";
 import { cardClass, fieldClass } from "@/lib/ui";
 import { LiveRefresh } from "@/components/live-refresh";
@@ -86,10 +86,12 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
   const suspenseVouchers = suspenseRows.filter((r) => r.type === "suspense_voucher");
   const suspenseOpen = sum(suspenseVouchers.filter((r) => !r.suspense_closed_at), (r) => Math.max(0, amount(r) - (billed.get(r.id) ?? 0)));
   // Cash outflow counts cash when it leaves: purchases paid directly, plus suspense cash handed out in the
-  // range. Purchases settling a suspense voucher were paid from that cash, so they're not counted again.
+  // range. Purchases settling a suspense voucher were paid from that cash, so only the part of a bill
+  // above the cash given counts, on the bill's date.
   const direct = sum(cur.filter((r) => !r.suspense_id), amount);
   const inRange = (d: string) => d >= range.from && d <= range.to;
   const suspenseGivenInRange = sum(suspenseVouchers.filter((r) => inRange(r.voucher_date)), amount);
+  const topUpsInRange = sum(suspenseTopUps(suspenseRows).filter((t) => inRange(t.date)), (t) => t.amount);
   // Unspent suspense cash handed back comes off the outflow on the day the voucher was closed.
   const returnedInRange = sum(suspenseVouchers.filter((r) => r.suspense_closed_at && inRange(istDay(r.suspense_closed_at))), (r) => Number(r.suspense_returned ?? 0));
   const flagged = [...(flaggedQ.data ?? []), ...(miscQ.data ?? [])].filter((v, i, a) => a.findIndex((w) => w.id === v.id) === i);
@@ -141,10 +143,11 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
             Cash outflow
             <span className="block text-xs">
               {formatINR(direct)} paid directly + {formatINR(suspenseGivenInRange)} suspense given
+              {topUpsInRange > 0 && <> + {formatINR(topUpsInRange)} paid over suspense</>}
               {returnedInRange > 0 && <> − {formatINR(returnedInRange)} returned</>}
             </span>
           </span>
-          <span className="text-2xl font-semibold tabular-nums">{formatINR(direct + suspenseGivenInRange - returnedInRange)}</span>
+          <span className="text-2xl font-semibold tabular-nums">{formatINR(direct + suspenseGivenInRange + topUpsInRange - returnedInRange)}</span>
         </div>
         <p className="mt-2 text-sm text-emerald-100">
           Expense {pct === null ? `— nothing spent ${prev.label}` : `${pct >= 0 ? "▲" : "▼"} ${Math.abs(pct)}% vs ${prev.label}`} ({formatINR(totalPrev)}, {span(prev.from, prev.to)})
