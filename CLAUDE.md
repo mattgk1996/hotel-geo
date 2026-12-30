@@ -8,17 +8,18 @@ Next.js-specific agent rules: @AGENTS.md (this is Next.js 16 with Cache Componen
 - **Done:** hosted DB is current through migration 10 (owner ran a combined 6+8+9 script and then 10 in
   the SQL Editor; 5 and 7 earlier). Admin renamed Matthew, PIN reset. Purchase → approve → dashboard tested OK.
 - Supabase Free pauses after ~7 days idle (it did once; logins then fail). Owner uses it daily, so
-  no keep-alive (owner declined — don't build one). If it pauses, Restore in the dashboard. Claude has no working Supabase access: the `api.supabase.com` secret in the
-  "hotel-geo" cloud environment was rejected — an `sbp_…` personal access token would be needed.
+  no keep-alive (owner declined — don't build one). If it pauses, Restore in the dashboard.
+- Claude can query the hosted DB through the Supabase connector (project `mwnzlxsbylkkzgqcznvr`) when it's
+  attached. Verify a migration there before calling it applied; ask before any write.
 - If the admin PIN is lost: set `auth.users.encrypted_password = extensions.crypt('<pin>', extensions.gen_salt('bf'))`
   for `admin@staff.hotelgeo.app` and `staff.pin_derived = false` (+ clear lockout); next login re-derives it.
 
-Next:
-1. Owner: test roles (FO / Accounts logins), suspense → settle → close; enter real vendors and staff.
-   Owner said closing suspense was "the last thing" for now.
-2. Later, if asked: milestone 4 extraction (recommended Claude Haiku via `ANTHROPIC_API_KEY`, ~₹50/month
-   per 1,000 vouchers; owner hasn't decided); milestone 8 hardening (offline drafts, duplicate detection,
-   PWA).
+Next — **go-live 1 Jan 2027** (real-world testing 30–31 Dec; schema checked OK on 30 Dec):
+1. Owner: add real vendors and staff logins; test as FO, Accounts and Admin; decide on backups.
+2. 31 Dec evening, only with the owner's explicit go-ahead: export, then clear test vouchers (+ images,
+   corrections, audit rows; keep staff, vendors, heads, departments). January numbers start at HG-2701-0001.
+3. Deferred by the owner until after go-live: duplicate detection, AI bill reading (Claude Haiku, needs
+   `ANTHROPIC_API_KEY`), PWA install, offline drafts.
 
 ## Working preferences (owner)
 - Commit and push directly to `main`; no feature branches or PRs.
