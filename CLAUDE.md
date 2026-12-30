@@ -16,8 +16,10 @@ Next.js-specific agent rules: @AGENTS.md (this is Next.js 16 with Cache Componen
 
 Next — **go-live 1 Jan 2027** (real-world testing 30–31 Dec; schema checked OK on 30 Dec):
 1. Owner: add real vendors and staff logins; test as FO, Accounts and Admin; decide on backups.
-2. 31 Dec evening, only with the owner's explicit go-ahead: export, then clear test vouchers (+ images,
-   corrections, audit rows; keep staff, vendors, heads, departments). January numbers start at HG-2701-0001.
+2. **Real data is in the hosted DB since 30 Dec: never bulk-clear vouchers.** The owner confirmed the vouchers added by
+   the `accounts` login are real. The `admin` login's 7 test vouchers were deleted on 30 Dec (audit rows kept; 6 orphan
+   photos remain in storage). Delete anything further only by voucher number, with the owner's explicit go-ahead.
+   January numbers start at HG-2701-0001.
 3. Deferred by the owner until after go-live: duplicate detection, AI bill reading (Claude Haiku, needs
    `ANTHROPIC_API_KEY`), PWA install, offline drafts.
 
