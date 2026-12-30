@@ -5,17 +5,14 @@ Next.js-specific agent rules: @AGENTS.md (this is Next.js 16 with Cache Componen
 `node_modules/next/dist/docs/` before using unfamiliar APIs).
 
 ## Status & next steps (updated 2026-12-30 — keep this current)
-- **Done:** hosted DB is current through migration 10 (owner ran a combined 6+8+9 script and then 10 in
-  the SQL Editor; 5 and 7 earlier). Admin renamed Matthew, PIN reset. Purchase → approve → dashboard tested OK.
+- **Done:** hosted DB is current through migration 11 (11 applied and verified through the connector on 30 Dec;
+  earlier ones pasted in the SQL Editor). Run new migrations there *before* pushing code that needs them. Admin renamed Matthew, PIN reset. Purchase → approve → dashboard tested OK.
 - Supabase Free pauses after ~7 days idle (it did once; logins then fail). Owner uses it daily, so
   no keep-alive (owner declined — don't build one). If it pauses, Restore in the dashboard.
 - Claude can query the hosted DB through the Supabase connector (project `mwnzlxsbylkkzgqcznvr`) when it's
   attached. Verify a migration there before calling it applied; ask before any write.
 - If the admin PIN is lost: set `auth.users.encrypted_password = extensions.crypt('<pin>', extensions.gen_salt('bf'))`
   for `admin@staff.hotelgeo.app` and `staff.pin_derived = false` (+ clear lockout); next login re-derives it.
-
-- **Migration 11 (salary advances) must be on the hosted DB before this code is deployed** (dashboard, vouchers list,
-  review and export read its columns). Verify there first.
 
 Next — **go-live 1 Jan 2027** (real-world testing 30–31 Dec; schema checked OK on 30 Dec):
 1. Owner: add real vendors and staff logins; test as FO, Accounts and Admin; decide on backups.
