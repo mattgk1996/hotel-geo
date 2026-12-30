@@ -14,6 +14,9 @@ Next.js-specific agent rules: @AGENTS.md (this is Next.js 16 with Cache Componen
 - If the admin PIN is lost: set `auth.users.encrypted_password = extensions.crypt('<pin>', extensions.gen_salt('bf'))`
   for `admin@staff.hotelgeo.app` and `staff.pin_derived = false` (+ clear lockout); next login re-derives it.
 
+- **Migration 11 (salary advances) must be on the hosted DB before this code is deployed** (dashboard, vouchers list,
+  review and export read its columns). Verify there first.
+
 Next — **go-live 1 Jan 2027** (real-world testing 30–31 Dec; schema checked OK on 30 Dec):
 1. Owner: add real vendors and staff logins; test as FO, Accounts and Admin; decide on backups.
 2. 31 Dec evening, only with the owner's explicit go-ahead: export, then clear test vouchers (+ images,
@@ -121,8 +124,8 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
 - Shared form bits: `components/action-form.tsx` (useActionState wrapper), `lib/form.ts`, `lib/ui.ts`.
 
 ## Voucher types (owner update, Nov 2026)
-- **Expense management only** (owner, Dec 2026): new vouchers are **Purchase voucher (`purchase_bill`)** or
-  **Suspense voucher (`suspense_voucher`)** — `CAPTURE_TYPES` in `lib/vouchers.ts`. No sales or income:
+- **Expense management only** (owner, Dec 2026): new vouchers are **Purchase voucher (`purchase_bill`)**,
+  **Suspense voucher (`suspense_voucher`)** or **Salary advance (`staff_advance`)** — `CAPTURE_TYPES` in `lib/vouchers.ts`. No sales or income:
   income heads are hidden from forms and the heads master. Other enum values are legacy only.
 - Purchase vouchers pick the vendor from the vendor master (or "Not in list" free text); the vendor's
   default head pre-fills the head.
@@ -130,7 +133,12 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
   pointing back (`/vouchers/new?suspense=<id>`, `lib/suspense.ts`, `components/suspense-panel.tsx`). A new
   purchase can also be tagged from the New voucher form ("Against a suspense voucher", `openSuspenses`:
   submitted/approved with money left; FO sees only their own).
-- Type colours: purchase = indigo, suspense = pink (`components/voucher-type.tsx`: chip, row edge, form button).
+- **Salary advance** (migration 11): request (staff name in `vendor_name_raw`, `request_date`, letter photo; no payment
+  mode, head auto = `STF-ADV`) → normal approval → accounts/admin **mark paid** with a photo of the signed voucher
+  (`AdvancePanel`, `payAdvance`; photo pages 5–8, letter is 1–4). Paying sets `advance_paid_on/by` and moves
+  `voucher_date` to the paid date. It counts as expense and cash outflow only once paid (`PAID_ONLY`). Trigger
+  `guard_advance_payment` enforces this. Type can't change to/from advance after saving.
+- Type colours: purchase = indigo, suspense = pink, salary advance = orange (`components/voucher-type.tsx`: chip, row edge, form button).
   Kept distinct from the status chip colours.
 - **Closing a suspense voucher** (migration 10): accounts/admin, once approved and no linked purchase is in
   draft/review → `closeSuspense` sets `suspense_returned` (= amount − approved bills, ≥ 0),

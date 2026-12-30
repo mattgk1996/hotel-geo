@@ -6,10 +6,11 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { loadVoucherOptions } from "@/lib/voucher-options";
 import { formatINR } from "@/lib/money";
 import { TypeChip } from "@/components/voucher-type";
-import { PAYMENT_MODE_LABELS, type PaymentMode, type VoucherType } from "@/lib/vouchers";
+import { MAX_PAGES, PAYMENT_MODE_LABELS, type PaymentMode, type VoucherType } from "@/lib/vouchers";
 import { VoucherForm } from "@/components/voucher-form";
 import { StatusChip } from "@/components/voucher-list";
 import { VoucherHistory } from "@/components/voucher-history";
+import { AdvancePanel } from "@/components/advance-panel";
 import { SettlesLink, SuspensePanel } from "@/components/suspense-panel";
 import { signedPhotoUrls } from "@/lib/voucher-photos";
 
@@ -32,6 +33,8 @@ type Voucher = {
   upi_reference: string | null;
   vendor_id: string | null;
   suspense_id: string | null;
+  request_date: string | null;
+  advance_paid_on: string | null;
   staff_note: string | null;
   accounts_note: string | null;
   expense_heads: { name: string } | null;
@@ -55,7 +58,7 @@ export default async function VoucherPage(props: PageProps<"/vouchers/[id]">) {
   const v = data as unknown as Voucher | null;
   if (!v) notFound();
 
-  const photos = await signedPhotoUrls(supabase, v.voucher_images);
+  const photos = await signedPhotoUrls(supabase, v.voucher_images.filter((i) => i.page_no <= MAX_PAGES));
 
   const editable = v.created_by === staff.id && (v.status === "draft" || v.status === "queried");
 
@@ -74,6 +77,7 @@ export default async function VoucherPage(props: PageProps<"/vouchers/[id]">) {
 
       {v.suspense_id && <SettlesLink suspenseId={v.suspense_id} reviewer={canReview(staff.role)} />}
       {v.type === "suspense_voucher" && <SuspensePanel voucherId={v.id} staff={staff} />}
+      {v.type === "staff_advance" && <AdvancePanel v={v} staff={staff} />}
 
       {v.accounts_note && (
         <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
@@ -109,10 +113,10 @@ export default async function VoucherPage(props: PageProps<"/vouchers/[id]">) {
         <>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-2xl border border-zinc-200 p-4 text-sm dark:border-zinc-800">
             <Item label="Amount" value={formatINR(v.total_amount)} />
-            <Item label="Date" value={v.voucher_date} />
+            <Item label={v.type !== "staff_advance" ? "Date" : v.advance_paid_on ? "Paid on" : "Request date"} value={v.voucher_date} />
             <Item label="Head" value={v.expense_heads?.name} />
-            <Item label="Vendor" value={v.vendor_name_raw} />
-            <Item label="Invoice no." value={v.invoice_number} />
+            <Item label={v.type === "staff_advance" ? "Staff name" : "Vendor"} value={v.vendor_name_raw} />
+            {v.type !== "staff_advance" && <Item label="Invoice no." value={v.invoice_number} />}
             <Item label="Payment" value={v.payment_mode ? PAYMENT_MODE_LABELS[v.payment_mode] : null} />
             {v.payment_mode === "cheque" && (
               <Item label="Cheque" value={[v.cheque_number, v.cheque_bank, v.cheque_date].filter(Boolean).join(" · ")} />
@@ -120,6 +124,7 @@ export default async function VoucherPage(props: PageProps<"/vouchers/[id]">) {
             {v.payment_mode === "upi" && <Item label="UPI ref." value={v.upi_reference} />}
             {v.staff_note && <Item label="Note" value={v.staff_note} wide />}
           </dl>
+          {v.type === "staff_advance" && photos.length > 0 && <h2 className="font-semibold">Request letter</h2>}
           {photos.length > 0 && (
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {photos.map((src, i) => (

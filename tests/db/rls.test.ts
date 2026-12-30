@@ -90,7 +90,7 @@ describe("anon (not logged in)", () => {
 describe("staff", () => {
   it("reads masters but only their own staff row", async () => {
     await as("store", async () => {
-      expect((await rows("select 1 from public.expense_heads")).length).toBe(31);
+      expect((await rows("select 1 from public.expense_heads")).length).toBe(32);
       expect((await rows("select 1 from public.departments")).length).toBe(3);
       const staff = await rows<{ username: string }>("select username from public.staff");
       expect(staff.map((s) => s.username)).toEqual(["store"]);

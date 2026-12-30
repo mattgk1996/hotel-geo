@@ -7,9 +7,10 @@ import { formatINR } from "@/lib/money";
 import { signedPhotoUrls } from "@/lib/voucher-photos";
 import { loadVoucherOptions } from "@/lib/voucher-options";
 import { TypeChip } from "@/components/voucher-type";
-import { type VoucherType } from "@/lib/vouchers";
+import { MAX_PAGES, type VoucherType } from "@/lib/vouchers";
 import { StatusChip } from "@/components/voucher-list";
 import { VoucherHistory } from "@/components/voucher-history";
+import { AdvancePanel } from "@/components/advance-panel";
 import { SettlesLink, SuspensePanel } from "@/components/suspense-panel";
 import { ReviewForm } from "./review-form";
 
@@ -20,7 +21,7 @@ type V = {
   cheque_bank: string | null; upi_reference: string | null;
   vendor_id: string | null; suspense_id: string | null; staff_note: string | null;
   accounts_note: string | null; taxable_value: string | null; cgst: string | null; sgst: string | null; igst: string | null;
-  flags: string[]; created_at: string;
+  flags: string[]; created_at: string; request_date: string | null; advance_paid_on: string | null;
   departments: { name: string } | null; creator: { full_name: string } | null;
   voucher_images: { storage_path: string; page_no: number }[];
 };
@@ -42,7 +43,7 @@ export default async function ReviewVoucherPage(props: PageProps<"/review/[id]">
   if (!v) notFound();
 
   const [photos, options, { data: next }] = await Promise.all([
-    signedPhotoUrls(supabase, v.voucher_images),
+    signedPhotoUrls(supabase, v.voucher_images.filter((i) => i.page_no <= MAX_PAGES)),
     loadVoucherOptions(staff),
     supabase.from("vouchers").select("id").eq("status", "submitted").neq("id", v.id)
       .order("created_at", { ascending: true }).limit(1),
@@ -62,9 +63,11 @@ export default async function ReviewVoucherPage(props: PageProps<"/review/[id]">
 
       {v.suspense_id && <SettlesLink suspenseId={v.suspense_id} reviewer />}
       {v.type === "suspense_voucher" && <SuspensePanel voucherId={v.id} staff={staff} />}
+      {v.type === "staff_advance" && <AdvancePanel v={v} staff={staff} />}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="flex flex-col gap-2">
+          {v.type === "staff_advance" && <h2 className="font-semibold">Request letter</h2>}
           {photos.length === 0 && <p className="text-sm text-zinc-500">No photos.</p>}
           {photos.map((src, i) => (
             <a key={src} href={src} target="_blank" rel="noreferrer" title="Open full size (zoom)">
@@ -75,6 +78,7 @@ export default async function ReviewVoucherPage(props: PageProps<"/review/[id]">
         </section>
 
         <ReviewForm
+          key={v.status + v.voucher_date}
           id={v.id}
           status={v.status}
           canVoid={staff.role === "admin"}

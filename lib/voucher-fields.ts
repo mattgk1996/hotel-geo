@@ -49,8 +49,12 @@ export async function validateVoucherFields(
   if (paymentMode !== null && !isPaymentMode(paymentMode)) return { ok: false, message: "Pick a payment mode." };
   if (input.chequeDate && !isIsoDate(input.chequeDate)) return { ok: false, message: "Enter a valid cheque date." };
 
+  const advance = input.type === "staff_advance";
   let headId: string | null = null;
-  if (input.headId) {
+  if (advance) {
+    const { data: head } = await supabase.from("expense_heads").select("id").eq("code", "STF-ADV").maybeSingle();
+    headId = head?.id ?? null;
+  } else if (input.headId) {
     const { data: head } = await supabase
       .from("expense_heads")
       .select("id, direction, active")
@@ -66,7 +70,7 @@ export async function validateVoucherFields(
   // Vendor from the master list (expense vouchers). Its name is copied for display/search.
   let vendorId: string | null = null;
   let vendorName = cleanText(input.vendorName);
-  if (input.vendorId && headDirectionFor(input.type) === "out") {
+  if (!advance && input.vendorId && headDirectionFor(input.type) === "out") {
     const { data: vendor } = await supabase
       .from("vendors")
       .select("id, name, active")
@@ -75,6 +79,18 @@ export async function validateVoucherFields(
     if (!vendor || !vendor.active) return { ok: false, message: "That vendor is not available." };
     vendorId = vendor.id;
     vendorName = vendor.name;
+  }
+
+  // An advance request: the staff member's name and the request date. How it's paid is recorded on payment.
+  if (advance) {
+    return {
+      ok: true,
+      fields: {
+        type: input.type, voucher_date: input.voucherDate, request_date: input.voucherDate, total_amount: amount,
+        head_id: headId, vendor_name_raw: vendorName, vendor_id: null, invoice_number: null, payment_mode: null,
+        cheque_number: null, cheque_date: null, cheque_bank: null, upi_reference: null,
+      },
+    };
   }
 
   const cheque = paymentMode === "cheque";

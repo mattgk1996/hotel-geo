@@ -37,6 +37,7 @@ insert into public.expense_heads (code, name, group_name, hints, direction, sort
   ('ADM-FUEL', 'Vehicle fuel',               'Administrative',        array['petrol','fuel'],                                            'out', 210),
   ('STF-WELF', 'Staff welfare',              'Staff',                 array['staff tea','festival','medical'],                           'out', 220),
   ('STF-FOOD', 'Staff food',                 'Staff',                 array['staff meals'],                                              'out', 230),
+  ('STF-ADV',  'Salary advance',             'Staff',                 array['advance','salary advance'],                                 'out', 235),
   ('SEC-PEST', 'Cleaning & pest control',    'Operating',             array['pest control','deep cleaning'],                             'out', 240),
   ('SEC-SEC',  'Security',                   'Operating',             array['security guard'],                                           'out', 250),
   ('MKT-ADV',  'Advertising & promotion',    'Sales & marketing',     array['flex','banner','ads'],                                      'out', 260),

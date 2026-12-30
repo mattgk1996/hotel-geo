@@ -12,9 +12,10 @@ export type VoucherRow = {
   vendor_name_raw: string | null;
   accounts_note: string | null;
   voucher_date?: string;
+  advance_paid_on?: string | null;
 };
 
-export const VOUCHER_ROW_COLUMNS = "id, voucher_no, type, status, total_amount, vendor_name_raw, accounts_note, voucher_date";
+export const VOUCHER_ROW_COLUMNS = "id, voucher_no, type, status, total_amount, vendor_name_raw, accounts_note, voucher_date, advance_paid_on";
 
 const CHIP: Record<string, string> = {
   draft: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
@@ -31,6 +32,11 @@ export function StatusChip({ status }: { status: string }) {
       {STATUS_LABELS[status] ?? status}
     </span>
   );
+}
+
+/** Whether an approved salary advance has been paid out. */
+export function PaidChip({ paid }: { paid: boolean }) {
+  return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${paid ? CHIP.approved : CHIP.queried}`}>{paid ? "Paid" : "To pay"}</span>;
 }
 
 export function VoucherList({ title, rows, empty, showNote }: { title?: string; rows: VoucherRow[]; empty: string; showNote?: boolean }) {
@@ -51,6 +57,7 @@ export function VoucherList({ title, rows, empty, showNote }: { title?: string; 
                     <span>{v.voucher_no}</span>
                     {v.voucher_date && <span>{v.voucher_date}</span>}
                     <StatusChip status={v.status} />
+                    {v.type === "staff_advance" && v.status === "approved" && <PaidChip paid={!!v.advance_paid_on} />}
                   </p>
                   {showNote && v.accounts_note && <p className="mt-1 text-sm text-amber-800 dark:text-amber-300">{v.accounts_note}</p>}
                 </div>

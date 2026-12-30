@@ -1,9 +1,11 @@
 /** Pure helpers for the owner dashboard (spec §9). Dates are IST calendar days as YYYY-MM-DD. */
 
 /** Voucher types that count as spend: purchase vouchers (including those settling a suspense
- *  voucher) and legacy petty cash. Suspense vouchers are cash out with bills to follow, shown as
+ *  voucher), salary advances once paid, and legacy petty cash. Suspense vouchers are cash out with bills to follow, shown as
  *  "suspense outstanding" instead, so nothing is counted twice. */
-export const SPEND_TYPES = ["petty_cash_expense", "purchase_bill"] as const;
+export const SPEND_TYPES = ["petty_cash_expense", "purchase_bill", "staff_advance"] as const;
+/** PostgREST filter: an approved salary advance is spend only once it's paid. */
+export const PAID_ONLY = "type.neq.staff_advance,advance_paid_on.not.is.null";
 
 export const RANGES = ["today", "week", "month", "custom"] as const;
 export type RangeKey = (typeof RANGES)[number];

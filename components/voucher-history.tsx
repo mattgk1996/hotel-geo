@@ -12,7 +12,7 @@ type Entry = {
 const HIDDEN = new Set(["status", "reviewed_by", "reviewed_at", "accounts_note", "staff_note", "flags"]);
 const FIELD_LABELS: Record<string, string> = {
   total_amount: "amount", voucher_date: "date", head_id: "head", vendor_name_raw: "vendor", vendor_id: "vendor",
-  payment_mode: "payment mode", invoice_number: "invoice no.", type: "type",
+  payment_mode: "payment mode", invoice_number: "invoice no.", advance_paid_on: "payment (paid)", type: "type",
 };
 
 const when = new Intl.DateTimeFormat("en-IN", {
@@ -38,7 +38,7 @@ export async function VoucherHistory({ voucherId }: { voucherId: string }) {
         {data.map((e) => {
           const after = e.after ?? {};
           const status = e.action.startsWith("status:") ? e.action.split("->")[1] : null;
-          const title = e.action === "create" ? "Created" : status ? STATUS_LABELS[status] ?? status : "Edited";
+          const title = e.action === "create" ? "Created" : status ? STATUS_LABELS[status] ?? status : after.advance_paid_on ? "Paid" : "Edited";
           const edited = [...new Set(Object.keys(after).filter((k) => !HIDDEN.has(k) && FIELD_LABELS[k]).map((k) => FIELD_LABELS[k]))];
           const accountsNote = e.action !== "create" && typeof after.accounts_note === "string" ? after.accounts_note : null;
           const staffNote = typeof after.staff_note === "string" ? after.staff_note : null;

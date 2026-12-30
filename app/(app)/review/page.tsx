@@ -5,7 +5,7 @@ import { formatINR } from "@/lib/money";
 import { fieldClass, secondaryButton } from "@/lib/ui";
 import { TypeChip, typeEdge } from "@/components/voucher-type";
 import { STATUS_LABELS, VOUCHER_TYPES, VOUCHER_TYPE_LABELS, type VoucherType } from "@/lib/vouchers";
-import { StatusChip } from "@/components/voucher-list";
+import { PaidChip, StatusChip } from "@/components/voucher-list";
 
 const FLAGS = ["amount_mismatch", "duplicate_suspect", "low_confidence", "old_date"] as const;
 const FLAG_LABELS: Record<string, string> = {
@@ -15,7 +15,7 @@ const QUEUE_STATUSES = ["submitted", "queried", "approved", "rejected", "void"] 
 
 type Row = {
   id: string; voucher_no: string; type: VoucherType; status: string; total_amount: string; created_at: string;
-  vendor_name_raw: string | null; flags: string[];
+  vendor_name_raw: string | null; advance_paid_on: string | null; flags: string[];
   departments: { name: string } | null; creator: { full_name: string } | null; expense_heads: { code: string } | null;
 };
 
@@ -36,7 +36,7 @@ export default async function ReviewQueuePage(props: PageProps<"/review">) {
   const supabase = await createSupabaseServerClient();
   let q = supabase
     .from("vouchers")
-    .select("id, voucher_no, type, status, total_amount, created_at, vendor_name_raw, flags, departments(name), creator:staff!vouchers_created_by_fkey(full_name), expense_heads(code)")
+    .select("id, voucher_no, type, status, total_amount, created_at, vendor_name_raw, advance_paid_on, flags, departments(name), creator:staff!vouchers_created_by_fkey(full_name), expense_heads(code)")
     .eq("status", status)
     .order("created_at", { ascending: status === "submitted" || status === "queried" })
     .limit(200);
@@ -44,14 +44,20 @@ export default async function ReviewQueuePage(props: PageProps<"/review">) {
   if (type) q = q.eq("type", type);
   if (dept) q = q.eq("department_id", dept);
 
-  const [{ data: rows }, { data: depts }] = await Promise.all([
+  const [{ data: rows }, { data: depts }, { count: toPay }] = await Promise.all([
     q.overrideTypes<Row[], { merge: false }>(),
     supabase.from("departments").select("id, name").order("name"),
+    supabase.from("vouchers").select("id", { count: "exact", head: true }).eq("type", "staff_advance").eq("status", "approved").is("advance_paid_on", null),
   ]);
 
   return (
     <>
       <h1 className="text-2xl font-semibold">Review</h1>
+      {!!toPay && (
+        <Link href="/vouchers?type=staff_advance&status=approved&due=1" className="rounded-xl bg-amber-50 p-3 text-sm font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+          {toPay} approved salary {toPay === 1 ? "advance" : "advances"} to pay →
+        </Link>
+      )}
 
       <form className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         <select name="status" defaultValue={status} className={fieldClass}>
@@ -90,6 +96,7 @@ export default async function ReviewQueuePage(props: PageProps<"/review">) {
                       <span>{v.creator?.full_name}</span>
                       <span>{age(v.created_at)}</span>
                       {status !== "submitted" && <StatusChip status={v.status} />}
+                      {v.type === "staff_advance" && v.status === "approved" && <PaidChip paid={!!v.advance_paid_on} />}
                       {v.flags.map((f) => (
                         <span key={f} className="rounded-full bg-red-100 px-2 py-0.5 text-red-800 dark:bg-red-950 dark:text-red-200">{FLAG_LABELS[f] ?? f}</span>
                       ))}
