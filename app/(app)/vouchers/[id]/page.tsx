@@ -13,6 +13,7 @@ import { StatusChip } from "@/components/voucher-list";
 import { EditTrailLink, VoucherHistory } from "@/components/voucher-history";
 import { SettlesLink, SuspensePanel } from "@/components/suspense-panel";
 import { signedPhotoUrls } from "@/lib/voucher-photos";
+import { billReadingOn } from "@/lib/extract";
 
 type Voucher = {
   id: string;
@@ -90,6 +91,7 @@ export default async function VoucherPage(props: PageProps<"/vouchers/[id]">) {
         <VoucherForm
           voucherId={v.id}
           queried={v.status === "queried"}
+          billReading={billReadingOn()}
           submittedVersion={submitted ? v.updated_at : undefined}
           existingPhotos={photos}
           openSuspense={(await suspenseChoices(supabase, staff, v)) ?? []}

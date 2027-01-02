@@ -6,6 +6,7 @@ import { UUID_RE } from "@/lib/form";
 import { openSuspenses, suspenseSummary } from "@/lib/suspense";
 import { loadVoucherOptions } from "@/lib/voucher-options";
 import { istToday } from "@/lib/vouchers";
+import { billReadingOn } from "@/lib/extract";
 import { VoucherForm, type SuspenseContext } from "@/components/voucher-form";
 
 export default async function NewVoucherPage(props: PageProps<"/vouchers/new">) {
@@ -50,6 +51,7 @@ export default async function NewVoucherPage(props: PageProps<"/vouchers/new">) 
           departments={departments}
           vendors={vendors}
           suspense={suspense}
+          billReading={billReadingOn()}
           openSuspense={open}
           initial={{
             type: "purchase_bill",

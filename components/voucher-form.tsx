@@ -22,6 +22,7 @@ import { saveVoucher, submitVoucher, uploadVoucherPage } from "@/app/(app)/vouch
 import { typePicked } from "@/components/voucher-type";
 import type { VoucherInput } from "@/lib/voucher-fields";
 import { vendorsForHead } from "@/lib/vendor-heads";
+import { applyBill, type BillField, type BillReading, type BillValues } from "@/lib/bill";
 
 export type HeadOption = { id: string; code: string; name: string; group_name: string; direction: "in" | "out" };
 export type DeptOption = { id: string; name: string };
@@ -47,6 +48,7 @@ export function VoucherForm({
   openSuspense = [],
   queried = false,
   submittedVersion,
+  billReading = false,
 }: {
   voucherId?: string;
   initial: Fields;
@@ -61,6 +63,8 @@ export function VoucherForm({
   queried?: boolean;
   /** `updated_at` of a submitted voucher being corrected: details only, no photos, and it stays submitted. */
   submittedVersion?: string;
+  /** Bill reading is set up: photos of a purchase fill in the details. */
+  billReading?: boolean;
 }) {
   const router = useRouter();
   const [id, setId] = useState(voucherId);
@@ -76,6 +80,16 @@ export function VoucherForm({
   const [savedNote, setSavedNote] = useState(false);
   // "Not in list": vendor typed by hand instead of picked from the master.
   const [otherVendor, setOtherVendor] = useState(!initial.vendorId && !!initial.vendorName);
+  // Reading the bill from its photos. `auto` holds the values filled in automatically, so typed ones are never replaced.
+  const [auto, setAuto] = useState<BillValues>({});
+  const [reading, setReading] = useState(false);
+  const [readResult, setReadResult] = useState<{ ok: boolean; message: string; unsure: BillField[] } | null>(null);
+  const readRequest = useRef<AbortController | null>(null);
+  const latest = useRef({ f, auto });
+  useEffect(() => {
+    latest.current = { f, auto };
+  }, [f, auto]);
+  useEffect(() => () => readRequest.current?.abort(), []);
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
   const retakeIndex = useRef<number | null>(null);
@@ -100,6 +114,8 @@ export function VoucherForm({
     setUploadedCount(0);
     setError(null);
     setOtherVendor(false);
+    setAuto({});
+    setReadResult(null);
   }, [initial, voucherId]);
 
   const type = f.type as VoucherType;
@@ -115,6 +131,8 @@ export function VoucherForm({
 
   function tagSuspense(value: string) {
     const s = openSuspense.find((x) => x.id === value);
+    // The cash left is only a stand-in until the bill's own amount is read.
+    if (s && !f.amount) setAuto((a) => ({ ...a, amount: String(Math.round((s.amount - s.settled) * 100) / 100) }));
     setF((prev) => ({
       ...prev,
       suspenseId: s?.id ?? "",
@@ -125,6 +143,7 @@ export function VoucherForm({
   const pickVendor = !advance && type !== "suspense_voucher" && direction === "out";
 
   function changeType(next: VoucherType) {
+    if (next !== "purchase_bill") stopReading();
     const swapName = next !== type && (next === "staff_advance" || advance); // a staff name isn't a vendor name
     if (swapName) setOtherVendor(false);
     setF((s) => {
@@ -164,6 +183,54 @@ export function VoucherForm({
     }));
   }
 
+  function stopReading() {
+    readRequest.current?.abort();
+    readRequest.current = null;
+    setReading(false);
+  }
+
+  function fillFrom(read: BillValues) {
+    const { f: form, auto: before } = latest.current;
+    const next = applyBill(form, initial, before, read);
+    setF(next.form);
+    setAuto(next.auto);
+    if (next.form.vendorId !== form.vendorId || next.form.vendorName !== form.vendorName) {
+      setOtherVendor(!next.form.vendorId && !!next.form.vendorName);
+    }
+  }
+
+  /** Reads the new photos and fills in whatever hasn't been entered by hand. Saving doesn't wait for it. */
+  async function readBill(from: NewPage[]) {
+    if (!billReading || type !== "purchase_bill") return;
+    stopReading();
+    setReadResult(null);
+    if (!from.length) return fillFrom({}); // no photo left: drop what was read from it
+    const request = new AbortController();
+    readRequest.current = request;
+    setReading(true);
+    try {
+      const fd = new FormData();
+      from.forEach((p, i) => fd.append("page", new File([p.blob], `page-${i + 1}.jpg`, { type: "image/jpeg" })));
+      const res = await fetch("/api/read-bill", { method: "POST", body: fd, signal: request.signal });
+      const body = (await res.json()) as BillReading & { message?: string };
+      if (request.signal.aborted) return;
+      fillFrom(res.ok ? body.values : {});
+      if (!res.ok) return setReadResult({ ok: false, message: body.message ?? "Couldn't read the photo.", unsure: [] });
+      const any = Object.keys(body.values).length > 0;
+      setReadResult({
+        ok: any,
+        message: `${any ? "Filled in from the photo. Check it against the bill." : "Nothing could be read from the photo."}${body.note ? ` ${body.note}` : ""}`,
+        unsure: body.unsure,
+      });
+    } catch {
+      if (request.signal.aborted) return;
+      fillFrom({});
+      setReadResult({ ok: false, message: "Couldn't read the photo. Fill in the details yourself, or try again.", unsure: [] });
+    } finally {
+      if (readRequest.current === request) stopReading();
+    }
+  }
+
   async function addFiles(files: FileList | null) {
     if (!files?.length) return;
     setError(null);
@@ -178,11 +245,11 @@ export function VoucherForm({
         const c = await compressImage(file);
         made.push({ ...c, key: crypto.randomUUID(), url: URL.createObjectURL(c.blob) });
       }
-      setPages((ps) => {
-        if (at === null) return [...ps, ...made];
-        URL.revokeObjectURL(ps[at].url);
-        return [...ps.slice(0, at), ...made, ...ps.slice(at + 1)];
-      });
+      const ps = pagesRef.current;
+      if (at !== null) URL.revokeObjectURL(ps[at].url);
+      const next = at === null ? [...ps, ...made] : [...ps.slice(0, at), ...made, ...ps.slice(at + 1)];
+      setPages(next);
+      void readBill(next);
       if (files.length > picked.length) setError(`Only ${MAX_PAGES} pages per voucher.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't read that photo.");
@@ -194,10 +261,10 @@ export function VoucherForm({
   }
 
   function removePage(i: number) {
-    setPages((ps) => {
-      URL.revokeObjectURL(ps[i].url);
-      return ps.filter((_, j) => j !== i);
-    });
+    URL.revokeObjectURL(pages[i].url);
+    const next = pages.filter((_, j) => j !== i);
+    setPages(next);
+    void readBill(next);
   }
 
   /** Saves corrections to a voucher that is already submitted. */
@@ -231,6 +298,7 @@ export function VoucherForm({
       setError("Enter the staff member's name.");
       return;
     }
+    stopReading(); // what is on screen now is what gets saved
     try {
       setBusy("Saving…");
       const saved = await saveVoucher({ ...f, id });
@@ -264,6 +332,16 @@ export function VoucherForm({
       setBusy(null);
     }
   }
+
+  /** A label that says so when its value wasn't clear in the photo and hasn't been changed since. */
+  const check = (k: BillField, text: string) => (
+    <span className={label}>
+      {text}
+      {readResult?.unsure.includes(k) && auto[k] && auto[k] === f[k] && (
+        <span className="ml-2 rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200">Not clear, please check</span>
+      )}
+    </span>
+  );
 
   return (
     <div className="flex flex-col gap-5">
@@ -370,18 +448,29 @@ export function VoucherForm({
         <input ref={galleryRef} type="file" accept="image/*" multiple hidden onChange={(e) => addFiles(e.target.files)} />
       </section>
 
+      {billReading && type === "purchase_bill" && pages.length > 0 && (reading || readResult || uploadedCount === 0) && (
+        <div role="status" className={`flex items-center justify-between gap-3 rounded-xl p-3 text-sm ${readResult?.ok ? "bg-emerald-50 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100" : "bg-zinc-100 dark:bg-zinc-900"}`}>
+          <span>{reading ? "Reading the bill… You can carry on filling in the details." : readResult?.message ?? "The details can be filled in from the photo."}</span>
+          {!reading && (
+            <button type="button" disabled={!!busy} onClick={() => readBill(pages)} className="shrink-0 font-semibold underline disabled:opacity-50">
+              {readResult ? "Read again" : "Read the bill"}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Details */}
       <section className="grid gap-3 sm:grid-cols-2">
         <label className="flex flex-col gap-1">
-          <span className={label}>Amount (₹)</span>
+          {check("amount", "Amount (₹)")}
           <input inputMode="decimal" value={f.amount} onChange={set("amount")} placeholder="0.00" className={`${field} text-lg tabular-nums`} />
         </label>
         <label className="flex flex-col gap-1">
-          <span className={label}>Date</span>
+          {check("voucherDate", "Date")}
           <input type="date" value={f.voucherDate} onChange={set("voucherDate")} className={field} />
         </label>
         {headRequired(type) && <label className="flex flex-col gap-1 sm:col-span-2">
-          <span className={label}>{direction === "in" ? "Income head" : "Expense head"}</span>
+          {check("headId", direction === "in" ? "Income head" : "Expense head")}
           <select value={f.headId} onChange={(e) => chooseHead(e.target.value)} className={field}>
             <option value="">— Pick a head —</option>
             {groups.map((g) => (
@@ -395,7 +484,7 @@ export function VoucherForm({
         </label>}
         {pickVendor ? (
           <label className="flex flex-col gap-1">
-            <span className={label}>Vendor</span>
+            {check("vendorName", "Vendor")}
             <select value={otherVendor ? "__other" : f.vendorId} onChange={(e) => chooseVendor(e.target.value)} disabled={!f.headId && !f.vendorId && !otherVendor} className={`${field} disabled:opacity-60`}>
               <option value="">{f.headId ? "— Pick a vendor —" : "— Pick the expense head first —"}</option>
               {vendorsForHead(vendors, f.headId, f.vendorId).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
@@ -416,12 +505,12 @@ export function VoucherForm({
         )}
         {!advance && (type === "purchase_bill" || type === "vendor_payment") && (
           <label className="flex flex-col gap-1">
-            <span className={label}>Invoice / bill number</span>
+            {check("invoiceNumber", "Invoice / bill number")}
             <input value={f.invoiceNumber} onChange={set("invoiceNumber")} className={field} />
           </label>
         )}
         <label className="flex flex-col gap-1">
-          <span className={label}>Payment mode</span>
+          {check("paymentMode", "Payment mode")}
           <select value={f.paymentMode} onChange={set("paymentMode")} className={field}>
             <option value="">—</option>
             {PAYMENT_MODES.map((m) => (
@@ -431,7 +520,7 @@ export function VoucherForm({
         </label>
         {f.paymentMode === "upi" && (
           <label className="flex flex-col gap-1">
-            <span className={label}>UPI reference</span>
+            {check("upiReference", "UPI reference")}
             <input value={f.upiReference} onChange={set("upiReference")} className={field} />
           </label>
         )}

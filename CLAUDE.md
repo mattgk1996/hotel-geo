@@ -1,6 +1,6 @@
 # Hotel Geo Vouchers — notes for Claude Code
 
-Spec: `docs/stage-a-spec.md` (Stage A). Build order is spec §11; **milestones 1–3 and 5–7 are done; 4 (extraction) is deferred**.
+Spec: `docs/stage-a-spec.md` (Stage A). Build order is spec §11; **milestones 1–7 are done**.
 Next.js-specific agent rules: @AGENTS.md (this is Next.js 16 with Cache Components — read
 `node_modules/next/dist/docs/` before using unfamiliar APIs).
 
@@ -20,8 +20,9 @@ Next — **go-live 1 Jan 2027** (real-world testing 30–31 Dec; schema checked 
    the `accounts` login are real. The `admin` login's 7 test vouchers were deleted on 30 Dec (audit rows kept; 6 orphan
    photos remain in storage). Delete anything further only by voucher number, with the owner's explicit go-ahead.
    January numbers start at HG-2701-0001.
-3. Deferred by the owner until after go-live: duplicate detection, AI bill reading (Claude Haiku, needs
-   `ANTHROPIC_API_KEY`), PWA install, offline drafts.
+3. AI bill reading is built (2 Jan 2027) but off until the owner adds `ANTHROPIC_API_KEY` in Vercel (Production) and redeploys.
+   It hasn't been tried on real bills yet.
+4. Deferred by the owner until after go-live: duplicate detection, PWA install, offline drafts.
 
 ## Working preferences (owner)
 - Commit and push directly to `main`; no feature branches or PRs.
@@ -96,6 +97,15 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
 - Storage objects are `voucher-images/<voucher_id>/p<n>-<sha12>.jpg`; storage RLS (migration 5)
   mirrors voucher access. Photos are shown via 10-minute signed URLs.
 
+## Bill reading (milestone 4)
+- On purchase vouchers, adding, retaking or removing a new photo posts all the form's new photos to `POST /api/read-bill`
+  (`lib/extract.ts`, Claude Haiku 5.5, structured output). It fills the form and saves nothing; staff check and submit. It is a route,
+  not a Server Action, because actions queue and a slow reading would hold up Save. Photos already uploaded to a draft aren't re-read.
+- `applyBill` (`lib/bill.ts`) never replaces what someone typed. Unclear fields show "Not clear, please check"; an unclear name that
+  isn't in the vendor master is left blank, because typed names join the master on submit.
+- Head: the vendor's default (or only) head first, then the model's suggestion. No `ANTHROPIC_API_KEY` = the feature is hidden.
+- `ai_extractions` stays unused: reading happens before a voucher exists.
+
 ## Review, masters, dashboard (milestones 5–7)
 - **Roles (owner, Dec 2026):** `staff` is shown as **FO** — adds vouchers, sees only their own. **Accounts** —
   review/approve, vendors, dashboard + export, all vouchers; no masters, no void. **Admin** — everything,
@@ -164,7 +174,7 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
 
 ## Conventions
 - Times are IST (`APP_TIMEZONE=Asia/Kolkata`); store `timestamptz`, compute dates in IST.
-- Secrets: `SUPABASE_SERVICE_ROLE_KEY`, `PIN_PEPPER` and `GEMINI_API_KEY` are server-only — never prefix with
+- Secrets: `SUPABASE_SERVICE_ROLE_KEY`, `PIN_PEPPER` and `ANTHROPIC_API_KEY` are server-only — never prefix with
   `NEXT_PUBLIC_`, never import them in client components. This repo is **public**: never commit
   `.env*` files (only `.env.example`).
-- Vision LLM access goes through one module, `lib/extract.ts` (milestone 4), provider-swappable.
+- Vision LLM access goes through one module, `lib/extract.ts`.
