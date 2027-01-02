@@ -15,7 +15,7 @@ type Entry = {
 type Change = { key: string; label: string; from: string; to: string };
 
 /** Fields shown in the trail, in display order. Notes, status and review stamps are shown separately. */
-const FIELDS: Record<string, { label: string; kind?: "money" | "date" | "type" | "mode" | "head" | "vendor" | "department" | "suspense" }> = {
+const FIELDS: Record<string, { label: string; kind?: "money" | "date" | "type" | "mode" | "head" | "vendor" | "department" | "suspense" | "istDay" }> = {
   type: { label: "Type", kind: "type" },
   suspense_id: { label: "Against suspense voucher", kind: "suspense" },
   department_id: { label: "Department", kind: "department" },
@@ -35,6 +35,7 @@ const FIELDS: Record<string, { label: string; kind?: "money" | "date" | "type" |
   cgst: { label: "CGST", kind: "money" },
   sgst: { label: "SGST", kind: "money" },
   igst: { label: "IGST", kind: "money" },
+  suspense_closed_at: { label: "Closed on", kind: "istDay" },
   suspense_returned: { label: "Cash returned", kind: "money" },
   advance_paid_on: { label: "Advance paid on", kind: "date" }, // legacy
 };
@@ -44,6 +45,8 @@ const when = new Intl.DateTimeFormat("en-IN", {
   timeZone, day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit",
 });
 const day = new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+
+const istDay = new Intl.DateTimeFormat("en-IN", { timeZone, day: "numeric", month: "short", year: "numeric" });
 
 /** Link from the top of a voucher page down to its edit trail. */
 export function EditTrailLink() {
@@ -86,6 +89,7 @@ export async function VoucherHistory({ voucherId }: { voucherId: string }) {
     switch (FIELDS[key].kind) {
       case "money": return formatINR(text);
       case "date": return day.format(new Date(`${text}T00:00:00Z`));
+      case "istDay": return istDay.format(new Date(text));
       case "type": return VOUCHER_TYPE_LABELS[text as VoucherType] ?? text;
       case "mode": return PAYMENT_MODE_LABELS[text as PaymentMode] ?? text;
       case "head": case "vendor": case "department": case "suspense": return names.get(text) ?? "unknown";

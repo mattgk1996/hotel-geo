@@ -81,7 +81,7 @@ export async function GET(request: Request) {
     { header: "CGST", key: "cgst", money: true }, { header: "SGST", key: "sgst", money: true }, { header: "IGST", key: "igst", money: true },
     { header: "Total", key: "total", money: true },
     { header: "Settles suspense", key: "suspense", width: 16 },
-    { header: "Suspense cash returned", key: "returned", money: true, width: 16 }, { header: "Suspense closed at (IST)", key: "closedAt", width: 17 }, { header: "Flags", key: "flags", width: 18 },
+    { header: "Suspense cash returned", key: "returned", money: true, width: 16 }, { header: "Suspense closed on", key: "closedOn", date: true, width: 17 }, { header: "Flags", key: "flags", width: 18 },
     { header: "Photos", key: "photos", width: 8 }, { header: "Staff note", key: "staffNote", width: 30 },
     { header: "Accounts note", key: "accountsNote", width: 30 }, { header: "Reviewed by", key: "reviewer", width: 16 },
     { header: "Reviewed at (IST)", key: "reviewedAt", width: 17 }, { header: "Created at (IST)", key: "createdAt", width: 17 },
@@ -92,7 +92,7 @@ export async function GET(request: Request) {
     mode: v.payment_mode ? PAYMENT_MODE_LABELS[v.payment_mode] : null, chequeNo: v.cheque_number, chequeDate: day(v.cheque_date),
     bank: v.cheque_bank, upi: v.upi_reference, taxable: num(v.taxable_value), cgst: num(v.cgst), sgst: num(v.sgst), igst: num(v.igst),
     total: num(v.total_amount), suspense: v.suspense_id ? suspenseNo.get(v.suspense_id) : null,
-    returned: num(v.suspense_returned), closedAt: stamp(v.suspense_closed_at), flags: v.flags.join(", "),
+    returned: num(v.suspense_returned), closedOn: day(stamp(v.suspense_closed_at)?.slice(0, 10) ?? null), flags: v.flags.join(", "),
     photos: v.voucher_images[0]?.count ?? 0, staffNote: v.staff_note, accountsNote: v.accounts_note,
     reviewer: v.reviewer?.full_name, reviewedAt: stamp(v.reviewed_at), createdAt: stamp(v.created_at),
   })));

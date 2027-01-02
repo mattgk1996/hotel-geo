@@ -5,6 +5,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { formatINR } from "@/lib/money";
 import { suspenseSummary } from "@/lib/suspense";
 import { cardClass } from "@/lib/ui";
+import { istToday } from "@/lib/vouchers";
 import { StatusChip } from "@/components/voucher-list";
 import { CloseSuspenseButton } from "@/components/close-suspense-button";
 
@@ -56,7 +57,7 @@ export async function SuspensePanel({ voucherId, staff }: { voucherId: string; s
       ) : null}
       {canClose && (s.inProgress > 0
         ? <p className="mt-3 text-xs text-zinc-500">To close it, first finish the purchase vouchers still in draft or review.</p>
-        : <CloseSuspenseButton id={s.id} returned={Math.max(0, s.amount - s.settled)} />)}
+        : <CloseSuspenseButton id={s.id} returned={Math.max(0, s.amount - s.settled)} minDate={s.date} today={istToday()} />)}
     </section>
   );
 }

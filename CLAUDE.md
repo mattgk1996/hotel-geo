@@ -151,7 +151,7 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
   Kept distinct from the status chip colours.
 - **Closing a suspense voucher** (migration 10): accounts/admin, once approved and no linked purchase is in
   draft/review → `closeSuspense` sets `suspense_returned` (= amount − approved bills, ≥ 0),
-  `suspense_closed_at/by/close_note`. Trigger `guard_suspense_close` limits those fields to accounts/admin.
+  `suspense_closed_at/by/close_note`. The closer picks the closing date (voucher date to today; earlier days stored as noon IST). Trigger `guard_suspense_close` limits those fields to accounts/admin.
   Closed vouchers can't take new purchases; open suspense excludes them; cash outflow subtracts
   `suspense_returned` on the IST close date.
 - **Open suspense vouchers come first** (owner, 2 Jan 2027) on Vouchers and Review when no filter is set: submitted/approved and not

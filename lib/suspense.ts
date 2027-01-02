@@ -15,7 +15,7 @@ export type LinkedPurchase = { id: string; voucher_no: string; status: string; t
  */
 export async function suspenseSummary(supabase: Supabase, id: string) {
   const [{ data: sv }, { data: linked }] = await Promise.all([
-    supabase.from("vouchers").select("id, voucher_no, type, status, total_amount, created_by, suspense_returned, suspense_closed_at, suspense_close_note").eq("id", id).maybeSingle(),
+    supabase.from("vouchers").select("id, voucher_no, type, status, voucher_date, total_amount, created_by, suspense_returned, suspense_closed_at, suspense_close_note").eq("id", id).maybeSingle(),
     supabase.from("vouchers").select("id, voucher_no, status, total_amount, vendor_name_raw")
       .eq("suspense_id", id).order("created_at").overrideTypes<LinkedPurchase[], { merge: false }>(),
   ]);
@@ -27,6 +27,7 @@ export async function suspenseSummary(supabase: Supabase, id: string) {
     voucherNo: sv.voucher_no as string,
     status: sv.status as string,
     createdBy: sv.created_by as string,
+    date: sv.voucher_date as string,
     amount: Number(sv.total_amount),
     settled: total(["approved"]),
     inProgress: total(["draft", "submitted", "queried"]),

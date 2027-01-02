@@ -6,7 +6,7 @@ import { UUID_RE } from "@/lib/form";
 import { isValidGstin } from "@/lib/gstin";
 import { cleanText, validateVoucherFields, type VoucherInput } from "@/lib/voucher-fields";
 import { resyncSuspenseReturned, suspenseLinkFields, suspenseReturn, suspenseSummary } from "@/lib/suspense";
-import { headRequired, isVoucherType, parseAmount } from "@/lib/vouchers";
+import { headRequired, isIsoDate, istToday, isVoucherType, parseAmount } from "@/lib/vouchers";
 
 export type ReviewInput = Omit<VoucherInput, "departmentId" | "staffNote" | "updatedAt"> & {
   id: string;
@@ -178,9 +178,10 @@ export async function voidVoucher(id: string, reason: string): Promise<ReviewRes
 
 /**
  * Accounts/admin: close an approved suspense voucher once its bills are in. Whatever the approved
- * purchases don't cover is recorded as cash returned. Purchases still awaiting review must be done first.
+ * purchases don't cover is recorded as cash returned on `date` (IST; the
+ * voucher's date up to today). Purchases still awaiting review must be done first.
  */
-export async function closeSuspense(id: string, note: string): Promise<ReviewResult> {
+export async function closeSuspense(id: string, date: string, note: string): Promise<ReviewResult> {
   const me = await requireRole("accounts", "admin");
   const supabase = await createSupabaseServerClient();
   if (!UUID_RE.test(id)) return { ok: false, message: "Voucher not found." };
@@ -189,13 +190,18 @@ export async function closeSuspense(id: string, note: string): Promise<ReviewRes
   if (s.closedAt) return { ok: false, message: "This suspense voucher is already closed." };
   if (s.status !== "approved") return { ok: false, message: "Approve the suspense voucher before closing it." };
   if (s.inProgress > 0) return { ok: false, message: "Some purchase vouchers against it are still in draft or review. Finish those first." };
+  const today = istToday();
+  if (!isIsoDate(date)) return { ok: false, message: "Enter the closing date." };
+  if (date > today) return { ok: false, message: "The closing date can't be in the future." };
+  if (date < s.date) return { ok: false, message: "The closing date can't be before the suspense voucher's date." };
 
   const returned = suspenseReturn(s.amount, s.settled);
   const { data, error } = await supabase
     .from("vouchers")
     .update({
       suspense_returned: returned,
-      suspense_closed_at: new Date().toISOString(),
+      // An earlier day is stored as noon IST, so it reads as that day everywhere.
+      suspense_closed_at: date === today ? new Date().toISOString() : new Date(`${date}T12:00:00+05:30`).toISOString(),
       suspense_closed_by: me.id,
       suspense_close_note: cleanText(note, 1000) || null,
     })
