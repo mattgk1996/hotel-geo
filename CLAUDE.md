@@ -5,7 +5,7 @@ Next.js-specific agent rules: @AGENTS.md (this is Next.js 16 with Cache Componen
 `node_modules/next/dist/docs/` before using unfamiliar APIs).
 
 ## Status & next steps (updated 2027-01-02 — keep this current)
-- **Done:** hosted DB is current through migration 11 (11 applied and verified through the connector on 30 Dec;
+- **Done:** hosted DB is current through migration 12 (11 and 12 applied and verified through the connector, 30 Dec and 2 Jan;
   earlier ones pasted in the SQL Editor). Run new migrations there *before* pushing code that needs them. Admin renamed Matthew, PIN reset. Purchase → approve → dashboard tested OK.
 - Supabase Free pauses after ~7 days idle (it did once; logins then fail). Owner uses it daily, so
   no keep-alive (owner declined — don't build one). If it pauses, Restore in the dashboard.
