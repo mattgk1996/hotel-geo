@@ -28,7 +28,9 @@ Staff pay and record money from what you return, so a blank field is better than
 
 - Dates on Indian bills are day first: 03/01/27 is 3 January 2027. If the year is missing, use the latest year that doesn't put the date in the future.
 - total_amount is what was finally payable, not a subtotal, an opening balance or a line item. Indian grouping is 1,23,456.00. A trailing "/-" means rupees only. If the line items clearly don't add up to the total, still return the written total and list it in "unsure".
-- vendor_name is who issued the bill, never the customer. Hotel Geo is the customer. Write names in English letters.
+- vendor_name is who was paid: normally whoever issued the bill, never the customer. Hotel Geo is the customer. Write names in English letters.
+- Many photos show Hotel Geo's own printed "Cash / Cheque Voucher" slip, filled in by hand. There the vendor is the name after "Paid to", not Hotel Geo and not the people who signed. The printed words "Cash / Cheque" don't show how it was paid.
+- Read only the bill itself, not other papers visible around or under it.
 - known_vendor: match despite small differences in spelling, capitals or endings such as "Traders" or "& Co", but only when it is clearly the same business.
 - payment_mode only if the bill shows how it was paid. Most don't.
 - head_code: choose by what was bought, using the list of heads.
