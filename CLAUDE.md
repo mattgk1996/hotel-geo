@@ -134,8 +134,10 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
 - **Expense management only** (owner, Dec 2026): new vouchers are **Purchase voucher (`purchase_bill`)**,
   **Suspense voucher (`suspense_voucher`)** or **Salary advance voucher (`staff_advance`)** — `CAPTURE_TYPES` in `lib/vouchers.ts`. No sales or income:
   income heads are hidden from forms and the heads master. Other enum values are legacy only.
-- Purchase vouchers pick the vendor from the vendor master (or "Not in list" free text); the vendor's
-  default head pre-fills the head. A typed name joins the vendor master once the voucher is submitted (any role; owner,
+- Purchase vouchers pick the vendor from the vendor master (or "Not in list" free text). The head is picked
+  first and only that head's vendors are listed (owner, 2 Jan 2027; `vendorsForHead`): `vendor_heads()` (migration 14) derives a
+  vendor's heads from its submitted/approved purchases plus its default head; a vendor with none yet shows under every head. To use
+  a vendor under a new head, type its name once. A typed name joins the vendor master once the voucher is submitted (any role; owner,
   2 Jan 2027): trigger `link_typed_vendor` (migration 13) links it, or adds it, ignoring capitals and extra spaces; a name
   that only matches a deactivated vendor stays unlinked. Salary advance and suspense names are never added.
 - Suspense vouchers need no photo or head. They're settled by purchase vouchers with `suspense_id`

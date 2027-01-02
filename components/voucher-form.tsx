@@ -21,10 +21,12 @@ import {
 import { saveVoucher, submitVoucher, uploadVoucherPage } from "@/app/(app)/vouchers/actions";
 import { typePicked } from "@/components/voucher-type";
 import type { VoucherInput } from "@/lib/voucher-fields";
+import { vendorsForHead } from "@/lib/vendor-heads";
 
 export type HeadOption = { id: string; code: string; name: string; group_name: string; direction: "in" | "out" };
 export type DeptOption = { id: string; name: string };
-export type VendorOption = { id: string; name: string; default_head_id: string | null };
+/** `head_ids`: the heads it is listed under (none yet = every head). */
+export type VendorOption = { id: string; name: string; default_head_id: string | null; head_ids?: string[] };
 /** The suspense voucher a new purchase voucher settles. */
 export type SuspenseContext = { id: string; voucherNo: string; amount: number; settled: number; party?: string };
 export type Fields = Omit<VoucherInput, "id">;
@@ -139,6 +141,14 @@ export function VoucherForm({
     });
   }
 
+  function chooseHead(headId: string) {
+    setF((s) => {
+      // A picked vendor that isn't under the new head is cleared; a typed name stays.
+      const drop = !!s.vendorId && !vendorsForHead(vendors, headId).some((v) => v.id === s.vendorId);
+      return { ...s, headId, ...(drop ? { vendorId: "", vendorName: "" } : {}) };
+    });
+  }
+
   function chooseVendor(value: string) {
     if (value === "__other") {
       setOtherVendor(true);
@@ -151,8 +161,6 @@ export function VoucherForm({
       ...s,
       vendorId: v?.id ?? "",
       vendorName: v?.name ?? "",
-      // Use the vendor's usual head when none is picked yet.
-      headId: s.headId || (v?.default_head_id && heads.some((h) => h.id === v.default_head_id) ? v.default_head_id : ""),
     }));
   }
 
@@ -374,7 +382,7 @@ export function VoucherForm({
         </label>
         {headRequired(type) && <label className="flex flex-col gap-1 sm:col-span-2">
           <span className={label}>{direction === "in" ? "Income head" : "Expense head"}</span>
-          <select value={f.headId} onChange={set("headId")} className={field}>
+          <select value={f.headId} onChange={(e) => chooseHead(e.target.value)} className={field}>
             <option value="">— Pick a head —</option>
             {groups.map((g) => (
               <optgroup key={g} label={g}>
@@ -388,15 +396,15 @@ export function VoucherForm({
         {pickVendor ? (
           <label className="flex flex-col gap-1">
             <span className={label}>Vendor</span>
-            <select value={otherVendor ? "__other" : f.vendorId} onChange={(e) => chooseVendor(e.target.value)} className={field}>
-              <option value="">— Pick a vendor —</option>
-              {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+            <select value={otherVendor ? "__other" : f.vendorId} onChange={(e) => chooseVendor(e.target.value)} disabled={!f.headId && !f.vendorId && !otherVendor} className={`${field} disabled:opacity-60`}>
+              <option value="">{f.headId ? "— Pick a vendor —" : "— Pick the expense head first —"}</option>
+              {vendorsForHead(vendors, f.headId, f.vendorId).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
               <option value="__other">Not in list…</option>
             </select>
             {otherVendor && (
               <>
                 <input value={f.vendorName} onChange={set("vendorName")} placeholder="Vendor name" className={`${field} mt-1`} />
-                {type === "purchase_bill" && <span className="text-xs text-zinc-500">Added to the vendor list when you submit.</span>}
+                {type === "purchase_bill" && <span className="text-xs text-zinc-500">Listed under this expense head once you submit.</span>}
               </>
             )}
           </label>

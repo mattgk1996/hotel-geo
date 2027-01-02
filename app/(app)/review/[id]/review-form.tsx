@@ -6,6 +6,7 @@ import { FormMessage } from "@/components/pin-input";
 import { ReloadButton } from "@/components/reload-button";
 import { formatINR } from "@/lib/money";
 import type { HeadOption, SuspenseContext, VendorOption } from "@/components/voucher-form";
+import { vendorsForHead } from "@/lib/vendor-heads";
 import { fieldClass, labelClass } from "@/lib/ui";
 import {
   CAPTURE_TYPES, PAYMENT_MODES, PAYMENT_MODE_LABELS, SALARY_ADVANCE_HEAD, VOUCHER_TYPE_LABELS, headDirectionFor, headRequired, parseAmount,
@@ -164,7 +165,7 @@ export function ReviewForm({
               className={fieldClass}
             >
               <option value="">— Not linked —</option>
-              {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+              {vendorsForHead(vendors, f.headId, f.vendorId).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
             </select>
           </label>
         )}
