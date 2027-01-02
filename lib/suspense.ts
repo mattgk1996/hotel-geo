@@ -3,6 +3,7 @@ import { canReview } from "@/lib/auth/roles";
 import type { CurrentStaff } from "@/lib/auth/session";
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
 import { UUID_RE } from "@/lib/form";
+import { fetchAll } from "@/lib/supabase/fetch-all";
 
 type Supabase = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 
@@ -73,6 +74,27 @@ export async function openSuspenses(supabase: Supabase, mineOnly: boolean, staff
     .map((s) => ({ id: s.id as string, voucherNo: s.voucher_no as string, amount: Number(s.total_amount),
       settled: used.get(s.id as string) ?? 0, party: (s.vendor_name_raw as string | null) ?? undefined }))
     .filter((s) => s.id !== editingId && s.amount - s.settled > 0);
+}
+
+/**
+ * Suspense vouchers still to be closed, oldest first, with `left` = cash not yet covered by approved bills (as on the
+ * dashboard). Includes fully billed ones, which still need closing. `columns` must include id and total_amount.
+ */
+export async function unclosedSuspenses<T extends { id: string; total_amount: string }>(
+  supabase: Supabase, columns: string, createdBy?: string,
+): Promise<(T & { left: number })[]> {
+  let q = supabase.from("vouchers").select(columns)
+    .eq("type", "suspense_voucher").in("status", ["submitted", "approved"]).is("suspense_closed_at", null)
+    .order("voucher_date", { ascending: true }).order("created_at", { ascending: true }).limit(200);
+  if (createdBy) q = q.eq("created_by", createdBy);
+  const { data } = await q.overrideTypes<T[], { merge: false }>();
+  const rows = (data ?? []) as T[];
+  if (!rows.length) return [];
+  const bills = await fetchAll<{ suspense_id: string; total_amount: string }>((a, b) => supabase.from("vouchers")
+    .select("suspense_id, total_amount").in("suspense_id", rows.map((r) => r.id)).eq("status", "approved").order("id").range(a, b));
+  const billed = new Map<string, number>();
+  for (const x of bills) billed.set(x.suspense_id, (billed.get(x.suspense_id) ?? 0) + Number(x.total_amount));
+  return rows.map((r) => ({ ...r, left: suspenseReturn(Number(r.total_amount), billed.get(r.id) ?? 0) }));
 }
 
 /**

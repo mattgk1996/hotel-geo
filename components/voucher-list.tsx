@@ -12,6 +12,8 @@ export type VoucherRow = {
   vendor_name_raw: string | null;
   accounts_note: string | null;
   voucher_date?: string;
+  /** Open suspense vouchers only: cash not yet covered by approved bills. */
+  left?: number;
 };
 
 export const VOUCHER_ROW_COLUMNS = "id, voucher_no, type, status, total_amount, vendor_name_raw, accounts_note, voucher_date";
@@ -31,6 +33,11 @@ export function StatusChip({ status }: { status: string }) {
       {STATUS_LABELS[status] ?? status}
     </span>
   );
+}
+
+/** Under an open suspense voucher's amount: how much is still to be billed. */
+export function SuspenseLeft({ left }: { left: number }) {
+  return <span className="block text-xs font-normal text-zinc-500">{left > 0 ? `${formatINR(left)} left` : "Fully billed"}</span>;
 }
 
 export function VoucherList({ title, rows, empty, showNote }: { title?: string; rows: VoucherRow[]; empty: string; showNote?: boolean }) {
@@ -54,7 +61,10 @@ export function VoucherList({ title, rows, empty, showNote }: { title?: string; 
                   </p>
                   {showNote && v.accounts_note && <p className="mt-1 text-sm text-amber-800 dark:text-amber-300">{v.accounts_note}</p>}
                 </div>
-                <p className="shrink-0 font-medium tabular-nums">{formatINR(v.total_amount)}</p>
+                <p className="shrink-0 text-right font-medium tabular-nums">
+                  {formatINR(v.total_amount)}
+                  {v.left !== undefined && <SuspenseLeft left={v.left} />}
+                </p>
               </Link>
             </li>
           ))}

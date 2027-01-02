@@ -4,6 +4,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { formatINR } from "@/lib/money";
 import { CAPTURE_TYPES, STATUS_LABELS, VOUCHER_TYPE_LABELS, isIsoDate } from "@/lib/vouchers";
 import { UUID_RE } from "@/lib/form";
+import { unclosedSuspenses } from "@/lib/suspense";
 import { fieldClass, labelClass } from "@/lib/ui";
 import { VOUCHER_ROW_COLUMNS, VoucherList, type VoucherRow } from "@/components/voucher-list";
 
@@ -40,7 +41,7 @@ export default async function VouchersPage(props: PageProps<"/vouchers">) {
   if (head) query = query.eq("head_id", head);
   if (dept) query = query.eq("department_id", dept);
 
-  const [results, heads, depts, queried] = await Promise.all([
+  const [results, heads, depts, queried, openSuspense] = await Promise.all([
     query.order("voucher_date", { ascending: false }).order("created_at", { ascending: false }).limit(LIMIT)
       .overrideTypes<VoucherRow[], { merge: false }>(),
     supabase.from("expense_heads").select("id, name, group_name").eq("active", true).eq("direction", "out").order("sort_order"),
@@ -48,10 +49,14 @@ export default async function VouchersPage(props: PageProps<"/vouchers">) {
     filtered ? Promise.resolve({ data: [] as VoucherRow[] })
       : supabase.from("vouchers").select(VOUCHER_ROW_COLUMNS).eq("created_by", staff.id).eq("status", "queried")
           .order("updated_at", { ascending: true }).overrideTypes<VoucherRow[], { merge: false }>(),
+    filtered ? Promise.resolve([]) : unclosedSuspenses<VoucherRow>(supabase, VOUCHER_ROW_COLUMNS, mine ? staff.id : undefined),
   ]);
 
   const rows = results.data ?? [];
   const count = results.count ?? rows.length;
+  // Open suspense vouchers have their own section on top, so they aren't repeated in the list below.
+  const onTop = new Set(openSuspense.map((r) => r.id));
+  const rest = rows.filter((r) => !onTop.has(r.id));
   const groups = [...new Set((heads.data ?? []).map((h) => h.group_name))];
   const tab = (who: "all" | "mine") => {
     const p = new URLSearchParams(Object.entries({ q, from, to, status, type, head, dept }).filter(([, v]) => v));
@@ -79,6 +84,10 @@ export default async function VouchersPage(props: PageProps<"/vouchers">) {
 
       {queried.data && queried.data.length > 0 && (
         <VoucherList title="Needs your reply" rows={queried.data} empty="" showNote />
+      )}
+
+      {openSuspense.length > 0 && (
+        <VoucherList title={`Open suspense vouchers (${openSuspense.length})`} rows={openSuspense} empty="" showNote />
       )}
 
       <form className="flex flex-col gap-3">
@@ -133,8 +142,9 @@ export default async function VouchersPage(props: PageProps<"/vouchers">) {
       <p className="text-sm text-zinc-500">
         {count} voucher{count === 1 ? "" : "s"}
         {count <= LIMIT ? <> · {formatINR(rows.reduce((a, r) => a + Number(r.total_amount), 0))}</> : <> · showing the latest {LIMIT}; narrow the filters to see the rest</>}
+        {onTop.size > 0 && " · including the open suspense vouchers above"}
       </p>
-      <VoucherList rows={rows} empty={filtered ? "No vouchers match these filters." : mine ? "You haven't created any vouchers yet." : "No vouchers yet."} showNote />
+      <VoucherList rows={rest} empty={onTop.size > 0 ? "No other vouchers." : filtered ? "No vouchers match these filters." : mine ? "You haven't created any vouchers yet." : "No vouchers yet."} showNote />
     </>
   );
 }

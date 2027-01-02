@@ -154,6 +154,8 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
   `suspense_closed_at/by/close_note`. Trigger `guard_suspense_close` limits those fields to accounts/admin.
   Closed vouchers can't take new purchases; open suspense excludes them; cash outflow subtracts
   `suspense_returned` on the IST close date.
+- **Open suspense vouchers come first** (owner, 2 Jan 2027) on Vouchers and Review when no filter is set: submitted/approved and not
+  closed, oldest first, with the cash left after approved bills (`unclosedSuspenses`). They aren't repeated in the list below.
 - Dashboard spend = approved purchase (+ legacy petty cash); unsettled suspense shows separately.
 - Excel export: `GET /api/export?from&to` (accounts+admin, exceljs) — Vouchers sheet.
 - Supabase caps responses at 1000 rows: use `fetchAll` (`lib/supabase/fetch-all.ts`) for bulk reads.
