@@ -33,6 +33,23 @@ export async function suspenseSummary(supabase: Supabase, id: string) {
   };
 }
 
+/** Cash that should have come back on a suspense voucher: what was given minus the approved bills, never below zero. */
+export const suspenseReturn = (given: number, settled: number) => Math.max(0, Math.round((given - settled) * 100) / 100);
+
+/**
+ * After an approved bill is corrected: if its suspense voucher is already closed, brings the recorded cash returned
+ * back in line with the bills. Returns an error message, or null when all is well.
+ */
+export async function resyncSuspenseReturned(supabase: Supabase, suspenseId: string): Promise<string | null> {
+  const s = await suspenseSummary(supabase, suspenseId);
+  if (!s) return "suspense voucher not found";
+  const returned = suspenseReturn(s.amount, s.settled);
+  if (!s.closedAt || returned === s.returned) return null;
+  const { data, error } = await supabase
+    .from("vouchers").update({ suspense_returned: returned }).eq("id", suspenseId).select("id");
+  return error?.message ?? (data?.length ? null : "no permission");
+}
+
 /**
  * Suspense vouchers a new purchase can be tagged to: submitted or approved, with money still unbilled
  * (amount minus purchases already linked that aren't rejected/void). RLS limits FO to their own.

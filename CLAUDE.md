@@ -109,6 +109,9 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
   `audit_log`. A new voucher column needs an entry in its `FIELDS`. FO see "Accounts / Admin" for reviewers (RLS hides staff rows).
 - **FO corrections after submitting** (owner, 2 Jan 2027; migration 12): FO can edit the details (not photos) of their own voucher
   until it's approved. Saves and review decisions carry the loaded `updated_at`; if the row has changed since, they are refused.
+- **Approved vouchers** (owner, 2 Jan 2027): only Admin can edit them, on the review page ("Save changes"); they stay approved and
+  must stay complete. Enforced in `reviewVoucher`, not in the DB. Editing a closed suspense voucher, or a bill against one,
+  recalculates `suspense_returned` (`lib/suspense.ts`). A suspense voucher with bills, or closed, can't change type.
 - Cash floats were removed at the owner's request (migration 9 drops `cash_floats`, `float_topups`,
   `vouchers.float_id` and the balance triggers). Don't reintroduce them.
 - Dashboard (`/dashboard`, accounts+admin; owner chose this layout from mockups, Jan 2027): "to approve" line, one date

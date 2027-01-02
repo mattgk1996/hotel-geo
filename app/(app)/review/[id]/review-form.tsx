@@ -19,12 +19,12 @@ const FLAG_LABELS: Record<string, string> = {
 };
 
 export function ReviewForm({
-  id, status, updatedAt, canVoid, nextId, heads, vendors, linked, staffNote, initial, flags,
+  id, status, updatedAt, isAdmin, nextId, heads, vendors, linked, staffNote, initial, flags,
 }: {
   id: string;
   status: string;
   updatedAt: string;
-  canVoid: boolean;
+  isAdmin: boolean;
   nextId: string | null;
   heads: HeadOption[];
   vendors: VendorOption[];
@@ -49,6 +49,8 @@ export function ReviewForm({
   const head = heads.find((h) => h.id === f.headId);
   const advance = type === "staff_advance";
   const reviewable = status === "submitted" || status === "queried";
+  const editApproved = status === "approved" && isAdmin; // stays approved; totals follow the new values
+  const editable = reviewable || editApproved;
 
   // Warnings (never block): Misc over ₹2,000, taxes don't add up.
   const warnings: string[] = flags.map((x) => FLAG_LABELS[x] ?? x);
@@ -95,7 +97,7 @@ export function ReviewForm({
   const input = (k: keyof Fields, label: string, extra: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <label className="flex flex-col gap-1">
       <span className={labelClass}>{label}</span>
-      <input value={f[k]} onChange={set(k)} disabled={!reviewable} className={fieldClass} {...extra} />
+      <input value={f[k]} onChange={set(k)} disabled={!editable} className={fieldClass} {...extra} />
     </label>
   );
 
@@ -113,7 +115,7 @@ export function ReviewForm({
       <div className="grid grid-cols-2 gap-3">
         <label className="flex flex-col gap-1">
           <span className={labelClass}>Type</span>
-          <select value={f.type} onChange={set("type")} disabled={!reviewable || linked} className={fieldClass}>
+          <select value={f.type} onChange={set("type")} disabled={!editable || linked} className={fieldClass}>
             {[...new Set<VoucherType>([...CAPTURE_TYPES, initial.type as VoucherType])].map((t) => (
               <option key={t} value={t}>{VOUCHER_TYPE_LABELS[t]}</option>
             ))}
@@ -125,7 +127,7 @@ export function ReviewForm({
           <span className={labelClass}>Head</span>
           <select
             value={f.headId}
-            onChange={set("headId")} disabled={!reviewable} className={fieldClass}>
+            onChange={set("headId")} disabled={!editable} className={fieldClass}>
             <option value="">— Pick —</option>
             {groups.map((g) => (
               <optgroup key={g} label={g}>
@@ -139,7 +141,7 @@ export function ReviewForm({
             <span className={labelClass}>Vendor (master)</span>
             <select
               value={f.vendorId}
-              disabled={!reviewable}
+              disabled={!editable}
               onChange={(e) => {
                 const v = vendors.find((x) => x.id === e.target.value);
                 setF((s) => ({ ...s, vendorId: v?.id ?? "", vendorName: v?.name ?? s.vendorName }));
@@ -156,7 +158,7 @@ export function ReviewForm({
         {!advance && input("invoiceNumber", "Invoice no.")}
         <label className="flex flex-col gap-1">
           <span className={labelClass}>Payment mode</span>
-          <select value={f.paymentMode} onChange={set("paymentMode")} disabled={!reviewable} className={fieldClass}>
+          <select value={f.paymentMode} onChange={set("paymentMode")} disabled={!editable} className={fieldClass}>
             <option value="">—</option>
             {PAYMENT_MODES.map((m) => <option key={m} value={m}>{PAYMENT_MODE_LABELS[m]}</option>)}
           </select>
@@ -181,9 +183,9 @@ export function ReviewForm({
         </div>
       </details>}
 
-      {reviewable && (
+      {editable && (
         <label className="flex flex-col gap-1">
-          <span className={labelClass}>Note to staff (needed for Query and Reject)</span>
+          <span className={labelClass}>{editApproved ? "Note (optional, e.g. why it was corrected)" : "Note to staff (needed for Query and Reject)"}</span>
           <textarea value={f.accountsNote} onChange={set("accountsNote")} rows={2} className={fieldClass} />
         </label>
       )}
@@ -211,7 +213,12 @@ export function ReviewForm({
           </button>
         </div>
       )}
-      {status === "approved" && canVoid && (
+      {editApproved && (
+        <button disabled={pending} onClick={() => act("save")} className="h-12 rounded-xl bg-emerald-700 font-semibold text-white disabled:opacity-50">
+          {pending ? "Working…" : "Save changes"}
+        </button>
+      )}
+      {editApproved && (
         <button disabled={pending} onClick={doVoid} className="h-10 self-start rounded-xl border border-zinc-300 px-4 text-sm disabled:opacity-50 dark:border-zinc-700">
           Void this voucher
         </button>

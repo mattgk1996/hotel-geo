@@ -37,11 +37,13 @@ export const cleanText = (s: string | undefined, max = 200) => {
 };
 
 /**
- * Validates the shared voucher fields and returns the matching `vouchers` columns.
+ * Validates the shared voucher fields and returns the matching `vouchers` columns. `keep` is the head and vendor
+ * the voucher already has: they stay allowed even if they have since been deactivated in the masters.
  */
 export async function validateVoucherFields(
   supabase: Supabase,
   input: Omit<VoucherInput, "id" | "departmentId" | "staffNote" | "suspenseId" | "vendorId" | "updatedAt"> & { vendorId?: string },
+  keep: { headId?: string | null; vendorId?: string | null } = {},
 ): Promise<{ ok: true; fields: Record<string, unknown> } | { ok: false; message: string }> {
   if (!isVoucherType(input.type)) return { ok: false, message: "Pick a voucher type." };
   if (!isIsoDate(input.voucherDate)) return { ok: false, message: "Enter a valid date." };
@@ -62,7 +64,7 @@ export async function validateVoucherFields(
       .select("id, direction, active")
       .eq("id", UUID_RE.test(input.headId) ? input.headId : NIL)
       .maybeSingle();
-    if (!head || !head.active) return { ok: false, message: "That expense head is not available." };
+    if (!head || (!head.active && head.id !== keep.headId)) return { ok: false, message: "That expense head is not available." };
     if (head.direction !== headDirectionFor(input.type)) {
       return { ok: false, message: "That head doesn't fit this voucher type." };
     }
@@ -78,7 +80,7 @@ export async function validateVoucherFields(
       .select("id, name, active")
       .eq("id", UUID_RE.test(input.vendorId) ? input.vendorId : NIL)
       .maybeSingle();
-    if (!vendor || !vendor.active) return { ok: false, message: "That vendor is not available." };
+    if (!vendor || (!vendor.active && vendor.id !== keep.vendorId)) return { ok: false, message: "That vendor is not available." };
     vendorId = vendor.id;
     vendorName = vendor.name;
   }

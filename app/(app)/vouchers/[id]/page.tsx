@@ -67,7 +67,7 @@ export default async function VoucherPage(props: PageProps<"/vouchers/[id]">) {
       <div>
         <Link href="/vouchers" className="text-sm text-zinc-500">← Vouchers</Link>
         {canReview(staff.role) && v.status !== "draft" && (
-          <Link href={`/review/${v.id}`} className="ml-3 text-sm font-medium text-emerald-700">Open in review →</Link>
+          <Link href={`/review/${v.id}`} className="ml-3 text-sm font-medium text-emerald-700">{v.status === "approved" && staff.role === "admin" ? "Edit voucher →" : "Open in review →"}</Link>
         )}
         <h1 className="mt-1 flex flex-wrap items-center gap-2 text-2xl font-semibold">
           {v.voucher_no} <TypeChip type={v.type} /> <StatusChip status={v.status} />

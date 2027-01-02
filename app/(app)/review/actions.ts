@@ -5,7 +5,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { UUID_RE } from "@/lib/form";
 import { isValidGstin } from "@/lib/gstin";
 import { cleanText, validateVoucherFields, type VoucherInput } from "@/lib/voucher-fields";
-import { suspenseSummary } from "@/lib/suspense";
+import { resyncSuspenseReturned, suspenseReturn, suspenseSummary } from "@/lib/suspense";
 import { headRequired, isVoucherType, parseAmount } from "@/lib/vouchers";
 
 export type ReviewInput = Omit<VoucherInput, "departmentId" | "staffNote" | "suspenseId" | "updatedAt"> & {
@@ -28,7 +28,8 @@ const optMoney = (s: string) => (s.trim() === "" ? null : parseAmount(s));
 /**
  * Admin review (approvals are owner-only for now). Saves any edits and applies the decision:
  * approve (submitted → approved), query (submitted → queried, note required),
- * reject (submitted/queried → rejected, reason required), or save edits only.
+ * reject (submitted/queried → rejected, reason required), or save edits only. Admin can also save edits to an
+ * approved voucher: it stays approved, so it must stay complete, and a closed suspense voucher's cash returned follows.
  */
 export async function reviewVoucher(input: ReviewInput, decision: Decision): Promise<ReviewResult> {
   const me = await requireRole("accounts", "admin");
@@ -37,7 +38,7 @@ export async function reviewVoucher(input: ReviewInput, decision: Decision): Pro
 
   const { data: v } = await supabase
     .from("vouchers")
-    .select("id, type, status, head_id, department_id, suspense_id")
+    .select("id, type, status, head_id, vendor_id, suspense_id")
     .eq("id", input.id)
     .maybeSingle();
   if (!v) return { ok: false, message: "Voucher not found." };
@@ -46,10 +47,15 @@ export async function reviewVoucher(input: ReviewInput, decision: Decision): Pro
     approve: ["submitted"],
     query: ["submitted"],
     reject: ["submitted", "queried"],
-    save: ["submitted", "queried"],
+    save: me.role === "admin" ? ["submitted", "queried", "approved"] : ["submitted", "queried"],
   };
   if (!allowedFrom[decision].includes(v.status)) {
-    return { ok: false, message: `A ${v.status} voucher can't be changed here.` };
+    return {
+      ok: false,
+      message: v.status === "approved" && decision === "save"
+        ? "Only Admin can edit an approved voucher."
+        : `A ${v.status} voucher can't be changed here.`,
+    };
   }
 
   const note = cleanText(input.accountsNote, 1000);
@@ -59,16 +65,25 @@ export async function reviewVoucher(input: ReviewInput, decision: Decision): Pro
   if (v.suspense_id && input.type !== "purchase_bill") {
     return { ok: false, message: "A voucher settling a suspense voucher must stay a purchase voucher." };
   }
-  const checked = await validateVoucherFields(supabase, input);
+  const wasApproved = v.status === "approved";
+  const suspense = v.type === "suspense_voucher" ? await suspenseSummary(supabase, v.id) : null;
+  if (suspense && input.type !== v.type && (suspense.linked.length > 0 || suspense.closedAt)) {
+    return { ok: false, message: "This suspense voucher has been closed or has purchase vouchers against it, so its type can't change." };
+  }
+  const checked = await validateVoucherFields(
+    supabase, input, wasApproved ? { headId: v.head_id, vendorId: v.vendor_id } : {},
+  );
   if (!checked.ok) return checked;
-  if (decision === "approve" && !(Number(checked.fields.total_amount) > 0)) {
-    return { ok: false, message: "Amount must be more than zero to approve." };
+  const complete = decision === "approve" || wasApproved;
+  const toDo = wasApproved ? "" : " to approve";
+  if (complete && !(Number(checked.fields.total_amount) > 0)) {
+    return { ok: false, message: `Amount must be more than zero${toDo}.` };
   }
-  if (decision === "approve" && input.type === "staff_advance" && !checked.fields.vendor_name_raw) {
-    return { ok: false, message: "Enter the staff member's name to approve." };
+  if (complete && input.type === "staff_advance" && !checked.fields.vendor_name_raw) {
+    return { ok: false, message: `Enter the staff member's name${toDo}.` };
   }
-  if (decision === "approve" && !checked.fields.head_id && isVoucherType(input.type) && headRequired(input.type)) {
-    return { ok: false, message: "Pick a head to approve." };
+  if (complete && !checked.fields.head_id && isVoucherType(input.type) && headRequired(input.type)) {
+    return { ok: false, message: `Pick a head${toDo}.` };
   }
 
   const gstin = cleanText(input.vendorGstin, 15)?.toUpperCase() ?? null;
@@ -102,6 +117,9 @@ export async function reviewVoucher(input: ReviewInput, decision: Decision): Pro
     vendor_id: vendorId,
     accounts_note: note,
     status,
+    ...(suspense?.closedAt
+      ? { suspense_returned: suspenseReturn(Number(checked.fields.total_amount), suspense.settled) }
+      : {}),
     ...(decision === "save" ? {} : { reviewed_by: me.id, reviewed_at: new Date().toISOString() }),
   };
 
@@ -117,12 +135,22 @@ export async function reviewVoucher(input: ReviewInput, decision: Decision): Pro
     return { ok: false, stale: true, message: "This voucher was changed while you had it open. Reload to see the latest before deciding." };
   }
 
+  const syncError = wasApproved && v.suspense_id ? await resyncSuspenseReturned(supabase, v.suspense_id) : null;
+
   // Remember head corrections so vendors learn a default head (3 corrections → default).
   const newHead = checked.fields.head_id as string | null;
   if (v.head_id && newHead && v.head_id !== newHead) {
     await supabase.from("head_corrections").insert({
       voucher_id: v.id, vendor_id: vendorId, from_head_id: v.head_id, to_head_id: newHead, corrected_by: me.id,
     });
+  }
+
+  if (syncError) {
+    return {
+      ok: false,
+      message: `Saved, but the cash returned on its suspense voucher couldn't be updated (${syncError}). Save again to retry.`,
+      updatedAt: saved[0].updated_at as string,
+    };
   }
 
   const done = { approve: "Approved.", query: "Sent back with your query.", reject: "Rejected.", save: "Saved." }[decision];
@@ -162,7 +190,7 @@ export async function closeSuspense(id: string, note: string): Promise<ReviewRes
   if (s.status !== "approved") return { ok: false, message: "Approve the suspense voucher before closing it." };
   if (s.inProgress > 0) return { ok: false, message: "Some purchase vouchers against it are still in draft or review. Finish those first." };
 
-  const returned = Math.max(0, Math.round((s.amount - s.settled) * 100) / 100);
+  const returned = suspenseReturn(s.amount, s.settled);
   const { data, error } = await supabase
     .from("vouchers")
     .update({

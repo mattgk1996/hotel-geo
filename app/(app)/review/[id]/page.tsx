@@ -11,6 +11,7 @@ import { type VoucherType } from "@/lib/vouchers";
 import { StatusChip } from "@/components/voucher-list";
 import { EditTrailLink, VoucherHistory } from "@/components/voucher-history";
 import { SettlesLink, SuspensePanel } from "@/components/suspense-panel";
+import type { HeadOption, VendorOption } from "@/components/voucher-form";
 import { ReviewForm } from "./review-form";
 
 type V = {
@@ -21,7 +22,8 @@ type V = {
   vendor_id: string | null; suspense_id: string | null; staff_note: string | null;
   accounts_note: string | null; taxable_value: string | null; cgst: string | null; sgst: string | null; igst: string | null;
   flags: string[]; created_at: string; updated_at: string;
-  departments: { name: string } | null; creator: { full_name: string } | null;
+  departments: { name: string } | null; expense_heads: HeadOption | null; vendors: VendorOption | null;
+  creator: { full_name: string } | null;
   voucher_images: { storage_path: string; page_no: number }[];
 };
 
@@ -35,7 +37,7 @@ export default async function ReviewVoucherPage(props: PageProps<"/review/[id]">
   const supabase = await createSupabaseServerClient();
   const { data } = await supabase
     .from("vouchers")
-    .select("*, departments(name), creator:staff!vouchers_created_by_fkey(full_name), voucher_images(storage_path, page_no)")
+    .select("*, departments(name), expense_heads!vouchers_head_id_fkey(id, code, name, group_name, direction), vendors!vouchers_vendor_id_fkey(id, name, default_head_id), creator:staff!vouchers_created_by_fkey(full_name), voucher_images(storage_path, page_no)")
     .eq("id", id)
     .maybeSingle();
   const v = data as unknown as V | null;
@@ -47,6 +49,13 @@ export default async function ReviewVoucherPage(props: PageProps<"/review/[id]">
     supabase.from("vouchers").select("id").eq("status", "submitted").neq("id", v.id)
       .order("created_at", { ascending: true }).limit(1),
   ]);
+
+  // An approved voucher may use a head or vendor that has since been deactivated: keep it in the lists.
+  const { heads, vendors } = options;
+  if (v.status === "approved") {
+    if (v.expense_heads && !heads.some((h) => h.id === v.head_id)) heads.push(v.expense_heads);
+    if (v.vendors && !vendors.some((x) => x.id === v.vendor_id)) vendors.push(v.vendors);
+  }
 
   return (
     <>
@@ -79,10 +88,10 @@ export default async function ReviewVoucherPage(props: PageProps<"/review/[id]">
           id={v.id}
           status={v.status}
           updatedAt={v.updated_at}
-          canVoid={staff.role === "admin"}
+          isAdmin={staff.role === "admin"}
           nextId={next?.[0]?.id ?? null}
-          heads={options.heads}
-          vendors={options.vendors}
+          heads={heads}
+          vendors={vendors}
           linked={!!v.suspense_id}
           staffNote={v.staff_note}
           initial={{
