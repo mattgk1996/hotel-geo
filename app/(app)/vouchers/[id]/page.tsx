@@ -9,7 +9,7 @@ import { TypeChip } from "@/components/voucher-type";
 import { PAYMENT_MODE_LABELS, type PaymentMode, type VoucherType } from "@/lib/vouchers";
 import { VoucherForm } from "@/components/voucher-form";
 import { StatusChip } from "@/components/voucher-list";
-import { VoucherHistory } from "@/components/voucher-history";
+import { EditTrailLink, VoucherHistory } from "@/components/voucher-history";
 import { SettlesLink, SuspensePanel } from "@/components/suspense-panel";
 import { signedPhotoUrls } from "@/lib/voucher-photos";
 
@@ -70,6 +70,7 @@ export default async function VoucherPage(props: PageProps<"/vouchers/[id]">) {
           {v.voucher_no} <TypeChip type={v.type} /> <StatusChip status={v.status} />
         </h1>
         <p className="text-sm text-zinc-500">{v.departments?.name}</p>
+        <EditTrailLink />
       </div>
 
       {v.suspense_id && <SettlesLink suspenseId={v.suspense_id} reviewer={canReview(staff.role)} />}

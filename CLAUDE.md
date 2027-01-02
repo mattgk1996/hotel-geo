@@ -105,6 +105,8 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
 - Review decisions: approve (submitted→approved), query/reject (note required), save edits, void
   (approved→void). Head changes insert `head_corrections`; trigger `learn_vendor_head` sets the
   vendor default after 3. Vendor is linked by exact name or GSTIN match (`lib/gstin.ts` checks checksum).
+- **Edit trail** (`components/voucher-history.tsx`, on the voucher and review pages): who, when and old → new per field, from
+  `audit_log`. A new voucher column needs an entry in its `FIELDS`. FO see "Accounts / Admin" for reviewers (RLS hides staff rows).
 - Cash floats were removed at the owner's request (migration 9 drops `cash_floats`, `float_topups`,
   `vouchers.float_id` and the balance triggers). Don't reintroduce them.
 - Dashboard (`/dashboard`, accounts+admin; owner chose this layout from mockups, Jan 2027): "to approve" line, one date

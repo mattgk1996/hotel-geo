@@ -9,7 +9,7 @@ import { loadVoucherOptions } from "@/lib/voucher-options";
 import { TypeChip } from "@/components/voucher-type";
 import { type VoucherType } from "@/lib/vouchers";
 import { StatusChip } from "@/components/voucher-list";
-import { VoucherHistory } from "@/components/voucher-history";
+import { EditTrailLink, VoucherHistory } from "@/components/voucher-history";
 import { SettlesLink, SuspensePanel } from "@/components/suspense-panel";
 import { ReviewForm } from "./review-form";
 
@@ -58,6 +58,7 @@ export default async function ReviewVoucherPage(props: PageProps<"/review/[id]">
         <p className="text-sm text-zinc-500">
           {v.departments?.name} · by {v.creator?.full_name} · {formatINR(v.total_amount)}
         </p>
+        <EditTrailLink />
       </div>
 
       {v.suspense_id && <SettlesLink suspenseId={v.suspense_id} reviewer />}
