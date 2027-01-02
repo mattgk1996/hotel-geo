@@ -1,7 +1,7 @@
 import "server-only";
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
 import { UUID_RE } from "@/lib/form";
-import { headDirectionFor, isIsoDate, isPaymentMode, isVoucherType, parseAmount } from "@/lib/vouchers";
+import { SALARY_ADVANCE_HEAD, headDirectionFor, isIsoDate, isPaymentMode, isVoucherType, parseAmount } from "@/lib/vouchers";
 
 type Supabase = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 
@@ -49,8 +49,12 @@ export async function validateVoucherFields(
   if (paymentMode !== null && !isPaymentMode(paymentMode)) return { ok: false, message: "Pick a payment mode." };
   if (input.chequeDate && !isIsoDate(input.chequeDate)) return { ok: false, message: "Enter a valid cheque date." };
 
+  const advance = input.type === "staff_advance"; // just a staff name: fixed head, no vendor or invoice
   let headId: string | null = null;
-  if (input.headId) {
+  if (advance) {
+    const { data: head } = await supabase.from("expense_heads").select("id").eq("code", SALARY_ADVANCE_HEAD).maybeSingle();
+    headId = head?.id ?? null;
+  } else if (input.headId) {
     const { data: head } = await supabase
       .from("expense_heads")
       .select("id, direction, active")
@@ -66,7 +70,7 @@ export async function validateVoucherFields(
   // Vendor from the master list (expense vouchers). Its name is copied for display/search.
   let vendorId: string | null = null;
   let vendorName = cleanText(input.vendorName);
-  if (input.vendorId && headDirectionFor(input.type) === "out") {
+  if (!advance && input.vendorId && headDirectionFor(input.type) === "out") {
     const { data: vendor } = await supabase
       .from("vendors")
       .select("id, name, active")
@@ -87,7 +91,7 @@ export async function validateVoucherFields(
       head_id: headId,
       vendor_name_raw: vendorName,
       ...(input.vendorId !== undefined ? { vendor_id: vendorId } : {}),
-      invoice_number: cleanText(input.invoiceNumber, 60),
+      invoice_number: advance ? null : cleanText(input.invoiceNumber, 60),
       payment_mode: paymentMode,
       cheque_number: cheque ? cleanText(input.chequeNumber, 30) : null,
       cheque_date: cheque && input.chequeDate ? input.chequeDate : null,

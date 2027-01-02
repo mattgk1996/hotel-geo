@@ -111,8 +111,8 @@ export default async function VoucherPage(props: PageProps<"/vouchers/[id]">) {
             <Item label="Amount" value={formatINR(v.total_amount)} />
             <Item label="Date" value={v.voucher_date} />
             <Item label="Head" value={v.expense_heads?.name} />
-            <Item label="Vendor" value={v.vendor_name_raw} />
-            <Item label="Invoice no." value={v.invoice_number} />
+            <Item label={v.type === "staff_advance" ? "Staff name" : "Vendor"} value={v.vendor_name_raw} />
+            {v.type !== "staff_advance" && <Item label="Invoice no." value={v.invoice_number} />}
             <Item label="Payment" value={v.payment_mode ? PAYMENT_MODE_LABELS[v.payment_mode] : null} />
             {v.payment_mode === "cheque" && (
               <Item label="Cheque" value={[v.cheque_number, v.cheque_bank, v.cheque_date].filter(Boolean).join(" · ")} />

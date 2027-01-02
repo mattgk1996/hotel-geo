@@ -16,7 +16,7 @@ export const VOUCHER_TYPE_LABELS: Record<VoucherType, string> = {
   petty_cash_expense: "Petty cash expense",
   purchase_bill: "Purchase voucher",
   vendor_payment: "Vendor payment",
-  staff_advance: "Staff advance",
+  staff_advance: "Salary advance voucher",
   cash_receipt: "Cash receipt",
   sales_voucher: "Sales voucher",
   collection: "Collection",
@@ -24,10 +24,10 @@ export const VOUCHER_TYPE_LABELS: Record<VoucherType, string> = {
 };
 
 /**
- * Types offered when creating a voucher: Purchase or Suspense (this is an expense-only app).
+ * Types offered when creating a voucher: Purchase, Suspense or Salary advance (this is an expense-only app).
  * The other types remain only for vouchers created before this change.
  */
-export const CAPTURE_TYPES = ["purchase_bill", "suspense_voucher"] as const;
+export const CAPTURE_TYPES = ["purchase_bill", "suspense_voucher", "staff_advance"] as const;
 export const EXPENSE_TYPES = CAPTURE_TYPES;
 
 export function isCaptureType(v: unknown): boolean {
@@ -70,17 +70,18 @@ export function headDirectionFor(type: VoucherType): "in" | "out" {
   return type === "cash_receipt" || type === "sales_voucher" || type === "collection" ? "in" : "out";
 }
 
-/** Every type needs a photo except suspense vouchers (bills come later) and collections. */
+/** Every type needs a photo except suspense vouchers (bills come later), salary advances and collections. */
 export function photoRequired(type: VoucherType): boolean {
-  return type !== "collection" && type !== "suspense_voucher";
+  return type !== "collection" && type !== "suspense_voucher" && type !== "staff_advance";
 }
 
-/** Head for salary advances: a purchase voucher under it asks for the staff name instead of a vendor. */
+/** Head the server puts on every salary advance voucher; not offered on other types. */
 export const SALARY_ADVANCE_HEAD = "STF-ADV";
 
-/** A suspense voucher has no head yet: its purchase vouchers carry the real heads. */
+/** A suspense voucher has no head yet: its purchase vouchers carry the real heads.
+ *  A salary advance always gets SALARY_ADVANCE_HEAD. */
 export function headRequired(type: VoucherType): boolean {
-  return type !== "suspense_voucher";
+  return type !== "suspense_voucher" && type !== "staff_advance";
 }
 
 

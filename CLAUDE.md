@@ -123,8 +123,8 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
 - Shared form bits: `components/action-form.tsx` (useActionState wrapper), `lib/form.ts`, `lib/ui.ts`.
 
 ## Voucher types (owner update, Nov 2026)
-- **Expense management only** (owner, Dec 2026): new vouchers are **Purchase voucher (`purchase_bill`)** or
-  **Suspense voucher (`suspense_voucher`)** — `CAPTURE_TYPES` in `lib/vouchers.ts`. No sales or income:
+- **Expense management only** (owner, Dec 2026): new vouchers are **Purchase voucher (`purchase_bill`)**,
+  **Suspense voucher (`suspense_voucher`)** or **Salary advance voucher (`staff_advance`)** — `CAPTURE_TYPES` in `lib/vouchers.ts`. No sales or income:
   income heads are hidden from forms and the heads master. Other enum values are legacy only.
 - Purchase vouchers pick the vendor from the vendor master (or "Not in list" free text); the vendor's
   default head pre-fills the head.
@@ -132,11 +132,11 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
   pointing back (`/vouchers/new?suspense=<id>`, `lib/suspense.ts`, `components/suspense-panel.tsx`). A new
   purchase can also be tagged from the New voucher form ("Against a suspense voucher", `openSuspenses`:
   submitted/approved with money left; FO sees only their own).
-- **Salary advance** = an ordinary purchase voucher under the head **Salary advance** (`STF-ADV`, `SALARY_ADVANCE_HEAD`):
-  the form asks for the staff name (kept in `vendor_name_raw`) instead of a vendor. The owner dropped the separate
-  request → approval → pay flow on 2 Jan 2027; don't re-add. Migration 11's columns, 1–8 page limit and
-  `guard_advance_payment` trigger stay in the DB unused; `staff_advance` is a legacy type again.
-- Type colours: purchase = indigo, suspense = pink (`components/voucher-type.tsx`: chip, row edge, form button).
+- **Salary advance voucher** (`staff_advance`): just staff name (`vendor_name_raw`), amount, date, payment mode, optional
+  photo. The server sets head `STF-ADV` (`SALARY_ADVANCE_HEAD`), which other types don't offer. Normal review; counts as
+  expense and cash outflow once approved. The owner dropped an earlier request → approval → pay flow (2 Jan 2027); don't
+  re-add. Migration 11's columns, 1–8 page limit and `guard_advance_payment` trigger stay in the DB unused.
+- Type colours: purchase = indigo, suspense = pink, salary advance = orange (`components/voucher-type.tsx`: chip, row edge, form button).
   Kept distinct from the status chip colours.
 - **Closing a suspense voucher** (migration 10): accounts/admin, once approved and no linked purchase is in
   draft/review → `closeSuspense` sets `suspense_returned` (= amount − approved bills, ≥ 0),

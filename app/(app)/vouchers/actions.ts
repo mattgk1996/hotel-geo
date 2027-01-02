@@ -4,7 +4,7 @@ import { canReview } from "@/lib/auth/roles";
 import { createHash } from "node:crypto";
 import { requireStaff, type CurrentStaff } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { MAX_PAGES, SALARY_ADVANCE_HEAD, headRequired, isCaptureType, isVoucherType, photoRequired } from "@/lib/vouchers";
+import { MAX_PAGES, headRequired, isCaptureType, isVoucherType, photoRequired } from "@/lib/vouchers";
 import { cleanText, validateVoucherFields, type VoucherInput } from "@/lib/voucher-fields";
 
 export type { VoucherInput };
@@ -153,7 +153,7 @@ export async function submitVoucher(id: string): Promise<ActionResult> {
 
   const { data: v } = await supabase
     .from("vouchers")
-    .select("type, total_amount, head_id, vendor_name_raw, expense_heads(code), voucher_images(count)")
+    .select("type, total_amount, head_id, vendor_name_raw, voucher_images(count)")
     .eq("id", voucher.id)
     .single();
   if (!v) return { ok: false, message: "Voucher not found." };
@@ -167,8 +167,7 @@ export async function submitVoucher(id: string): Promise<ActionResult> {
     return { ok: false, message: "Pick an expense head before submitting." };
   }
 
-  const headCode = (v.expense_heads as unknown as { code: string } | null)?.code;
-  if (headCode === SALARY_ADVANCE_HEAD && !v.vendor_name_raw) {
+  if (v.type === "staff_advance" && !v.vendor_name_raw) {
     return { ok: false, message: "Enter the staff member's name before submitting." };
   }
 

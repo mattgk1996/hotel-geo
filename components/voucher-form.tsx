@@ -93,7 +93,7 @@ export function VoucherForm({
 
   const type = f.type as VoucherType;
   const direction = headDirectionFor(type);
-  const fittingHeads = heads.filter((h) => h.direction === direction);
+  const fittingHeads = heads.filter((h) => h.direction === direction && (h.code !== SALARY_ADVANCE_HEAD || h.id === f.headId));
   const groups = [...new Set(fittingHeads.map((h) => h.group_name))];
   const totalPages = existingPhotos.length + pages.length;
   const set = (k: keyof Fields) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }));
@@ -110,27 +110,22 @@ export function VoucherForm({
       amount: s && !prev.amount ? String(Math.round((s.amount - s.settled) * 100) / 100) : prev.amount,
     }));
   }
-  const isAdvanceHead = (headId: string) => heads.find((h) => h.id === headId)?.code === SALARY_ADVANCE_HEAD;
-  const advance = type !== "suspense_voucher" && isAdvanceHead(f.headId);
-
-  function chooseHead(headId: string) {
-    // A staff name and a vendor don't carry over to each other.
-    const swap = isAdvanceHead(headId) !== isAdvanceHead(f.headId);
-    if (swap) setOtherVendor(false);
-    setF((s) => ({ ...s, headId, ...(swap ? { vendorId: "", vendorName: "", invoiceNumber: "" } : {}) }));
-  }
+  const advance = type === "staff_advance";
   const pickVendor = !advance && type !== "suspense_voucher" && direction === "out";
 
   function changeType(next: VoucherType) {
+    const swapName = next !== type && (next === "staff_advance" || advance); // a staff name isn't a vendor name
+    if (swapName) setOtherVendor(false);
     setF((s) => {
-      const keepHead = headRequired(next) && heads.find((h) => h.id === s.headId)?.direction === headDirectionFor(next);
-      const keepVendor = next !== "suspense_voucher" && headDirectionFor(next) === "out";
+      const keepHead = !swapName && headRequired(next) && heads.find((h) => h.id === s.headId)?.direction === headDirectionFor(next);
+      const keepVendor = !swapName && next !== "suspense_voucher" && headDirectionFor(next) === "out";
       return {
         ...s,
         type: next,
         suspenseId: next === "purchase_bill" ? s.suspenseId : undefined,
         headId: keepHead ? s.headId : "",
         vendorId: keepVendor ? s.vendorId : "",
+        vendorName: swapName ? "" : s.vendorName,
       };
     });
   }
@@ -234,7 +229,7 @@ export function VoucherForm({
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Type: Purchase or Suspense */}
+      {/* Type */}
       {suspense && (
         <p className="rounded-xl bg-sky-50 p-3 text-sm text-sky-900 dark:bg-sky-950 dark:text-sky-200">
           Settling suspense voucher <span className="font-semibold">{suspense.voucherNo}</span> ·{" "}
@@ -245,12 +240,12 @@ export function VoucherForm({
       {!linked && (
         <fieldset className="flex flex-col gap-2">
           <legend className={label}>Voucher</legend>
-          <div className="mt-1 grid grid-cols-2 gap-2">
+          <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-3">
             {EXPENSE_TYPES.map((t) => (
               <button key={t} type="button" onClick={() => changeType(t)} className={t === type ? `rounded-xl border px-3 py-2.5 text-left text-sm ${typePicked(t)}` : chip(false, "text-sm")}>
                 {VOUCHER_TYPE_LABELS[t]}
                 <span className="block text-xs font-normal text-zinc-500">
-                  {t === "purchase_bill" ? "Bill from a vendor" : "Cash given out; bills come later"}
+                  {t === "purchase_bill" ? "Bill from a vendor" : t === "staff_advance" ? "Advance paid to a staff member" : "Cash given out; bills come later"}
                 </span>
               </button>
             ))}
@@ -344,7 +339,7 @@ export function VoucherForm({
         </label>
         {headRequired(type) && <label className="flex flex-col gap-1 sm:col-span-2">
           <span className={label}>{direction === "in" ? "Income head" : "Expense head"}</span>
-          <select value={f.headId} onChange={(e) => chooseHead(e.target.value)} className={field}>
+          <select value={f.headId} onChange={set("headId")} className={field}>
             <option value="">— Pick a head —</option>
             {groups.map((g) => (
               <optgroup key={g} label={g}>

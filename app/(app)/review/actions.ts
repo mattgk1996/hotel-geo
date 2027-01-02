@@ -62,6 +62,9 @@ export async function reviewVoucher(input: ReviewInput, decision: Decision): Pro
   if (decision === "approve" && !(Number(checked.fields.total_amount) > 0)) {
     return { ok: false, message: "Amount must be more than zero to approve." };
   }
+  if (decision === "approve" && input.type === "staff_advance" && !checked.fields.vendor_name_raw) {
+    return { ok: false, message: "Enter the staff member's name to approve." };
+  }
   if (decision === "approve" && !checked.fields.head_id && isVoucherType(input.type) && headRequired(input.type)) {
     return { ok: false, message: "Pick a head to approve." };
   }
@@ -81,7 +84,7 @@ export async function reviewVoucher(input: ReviewInput, decision: Decision): Pro
   // Vendor picked from the master list; otherwise link one whose GSTIN or exact name matches.
   let vendorId = (checked.fields.vendor_id as string | null | undefined) ?? null;
   const vendorName = (checked.fields.vendor_name_raw as string | null) ?? "";
-  if (!vendorId && (vendorName || gstin)) {
+  if (input.type !== "staff_advance" && !vendorId && (vendorName || gstin)) {
     const { data: vendors } = await supabase.from("vendors").select("id, name, gstin").eq("active", true);
     const match = (vendors ?? []).find(
       (x) => (gstin && x.gstin === gstin) || (vendorName && x.name.toLowerCase() === vendorName.toLowerCase()),
