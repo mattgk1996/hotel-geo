@@ -38,6 +38,10 @@ const shortDate = (d: string) => fmtDate(d, { day: "numeric", month: "short" });
 const istDay = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(iso));
 const span = (from: string, to: string) => (from === to ? shortDate(from) : `${shortDate(from)} to ${shortDate(to)}`);
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const fmtMonth = (m: string) => fmtDate(`${m}-01`, { month: "short", year: "numeric" });
+/** What a chart bar covers: a day, or a month for long ranges. */
+const barOf = (range: DateRange) => (daysBetween(range.from, range.to).length > MAX_DAY_BARS ? (d: string) => d.slice(0, 7) : (d: string) => d);
+const barLabel = (k: string) => (k.length === 7 ? fmtMonth(k) : shortDate(k));
 const headKey = (r: Row) => r.head_id ?? NO_HEAD;
 const headName = (r: Row) => r.expense_heads?.name ?? "No head";
 
@@ -78,9 +82,14 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
   const cur = rows.filter((r) => r.voucher_date >= range.from && r.voucher_date <= range.to);
   const before = rows.filter((r) => r.voucher_date >= prev.from && r.voucher_date <= prev.to);
 
+  // A chart bar was tapped: the tiles (and the vouchers behind them) cover only that day or month.
+  const bar = barOf(range);
+  const picked = daysBetween(range.from, range.to).some((d) => bar(d) === str("day")) ? str("day") : undefined;
+  const tileRows = picked ? cur.filter((r) => bar(r.voucher_date) === picked) : cur;
+
   // A tile was tapped: that head's vouchers for the chosen dates.
   const head = str("head");
-  if (head) return <HeadVouchers rows={cur.filter((r) => headKey(r) === head)} range={range} />;
+  if (head) return <HeadVouchers rows={tileRows.filter((r) => headKey(r) === head)} range={range} picked={picked} />;
 
   const suspense = suspenseRaw.map((r) => ({ ...r, closedOn: r.suspense_closed_at ? istDay(r.suspense_closed_at) : null }));
   const book = dayBook(cur, suspense, range.from, range.to);
@@ -104,8 +113,8 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
   }));
   const rangeId = `${range.from}:${range.to}`; // new dates reset which days are open
 
-  const heads = [...new Map(cur.map((r) => [headKey(r), headName(r)]))].map(([key, name]) => {
-    const mine = cur.filter((r) => headKey(r) === key);
+  const heads = [...new Map(tileRows.map((r) => [headKey(r), headName(r)]))].map(([key, name]) => {
+    const mine = tileRows.filter((r) => headKey(r) === key);
     return { key, name, count: mine.length, cur: sum(mine, amount), prev: sum(before.filter((r) => headKey(r) === key), amount) };
   }).sort((a, b) => b.cur - a.cur);
 
@@ -203,24 +212,29 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
-          {!singleDay && total > 0 && <SpendBars rows={cur} range={range} today={today} />}
+          {!singleDay && total > 0 && <SpendBars rows={cur} range={range} today={today} picked={picked} />}
 
           <section className={cardClass}>
-            <h2 className="mb-3 font-semibold">By head</h2>
-            {!heads.length ? <p className="text-sm text-zinc-500">No approved expense {singleDay ? "for this day" : "in these dates"}.</p> : (
+            <div className="mb-3 flex items-baseline justify-between gap-3">
+              <h2 className="font-semibold">
+                By head{picked && <span className="font-normal text-zinc-500"> · {barLabel(picked)}, {formatINR(sum(tileRows, amount))}</span>}
+              </h2>
+              {picked && <Link href={dashboardHref(range)} scroll={false} className="shrink-0 text-sm font-medium text-emerald-700 dark:text-emerald-400">Show all dates</Link>}
+            </div>
+            {!heads.length ? <p className="text-sm text-zinc-500">No approved expense {picked ? `for ${barLabel(picked)}` : singleDay ? "for this day" : "in these dates"}.</p> : (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {heads.map((h) => (
-                  <Link key={h.key} href={dashboardHref(range, h.key)}
+                  <Link key={h.key} href={dashboardHref(range, { head: h.key, day: picked })}
                     className="flex min-w-0 flex-col rounded-xl border border-zinc-200 p-3 hover:border-emerald-700 dark:border-zinc-800 dark:hover:border-emerald-500">
                     <span className="text-sm text-zinc-500">{h.name}</span>
                     <span className="text-lg font-semibold tabular-nums">{formatINR(h.cur)}</span>
-                    <span className="text-sm"><Change cur={h.cur} prev={h.prev} /></span>
+                    {!picked && <span className="text-sm"><Change cur={h.cur} prev={h.prev} /></span>}
                     <span className="mt-auto pt-1 text-sm font-medium text-emerald-700 dark:text-emerald-400">{plural(h.count, "voucher")} →</span>
                   </Link>
                 ))}
               </div>
             )}
-            {heads.length > 0 && (
+            {heads.length > 0 && !picked && (
               <p className="mt-3 text-xs text-zinc-500">
                 Compared with {prev.label} ({span(prev.from, prev.to)}). ⚠ = up 50% or more and at least ₹5,000.
               </p>
@@ -301,28 +315,30 @@ function Day({ date, entries, today, open }: { date: string; entries: Entry[]; t
   );
 }
 
-/** Expense per day (per month for long ranges). Hover or tap a bar for its amount. */
-function SpendBars({ rows, range, today }: { rows: Row[]; range: DateRange; today: string }) {
+/** Expense per day (per month for long ranges). Hover a bar for its amount; tap it to show only that day in the tiles, tap again to clear. */
+function SpendBars({ rows, range, today, picked }: { rows: Row[]; range: DateRange; today: string; picked?: string }) {
   const all = daysBetween(range.from, range.to);
   const monthly = all.length > MAX_DAY_BARS;
-  const bucket = (d: string) => (monthly ? d.slice(0, 7) : d);
-  const label = (k: string) => (monthly ? fmtDate(`${k}-01`, { month: "short", year: "2-digit" }) : shortDate(k));
+  const bucket = barOf(range);
+  const label = barLabel;
   const totals = new Map<string, number>([...new Set(all.map(bucket))].map((k) => [k, 0]));
   for (const r of rows) totals.set(bucket(r.voucher_date), (totals.get(bucket(r.voucher_date)) ?? 0) + amount(r));
   const bars = [...totals];
   const [topKey, top] = bars.reduce((a, b) => (b[1] > a[1] ? b : a));
   return (
     <section className={cardClass}>
-      <h2 className="mb-6 font-semibold">Expense by {monthly ? "month" : "day"}</h2>
+      <h2 className="font-semibold">Expense by {monthly ? "month" : "day"}</h2>
+      <p className="mb-6 text-xs text-zinc-500">Tap a bar to see that {monthly ? "month" : "day"} in the tiles below.</p>
       <div className="flex h-28 items-end gap-0.5 border-b border-zinc-300 dark:border-zinc-700">
         {bars.map(([k, value], i) => (
-          <div key={k} tabIndex={0} aria-label={`${label(k)}: ${formatINR(value)}`} className="group relative flex h-full max-w-16 flex-1 items-end outline-none">
+          <Link key={k} href={dashboardHref(range, { day: k === picked ? undefined : k })} scroll={false} prefetch={false} aria-current={k === picked || undefined}
+            aria-label={`${label(k)}: ${formatINR(value)}`} className="group relative flex h-full max-w-16 flex-1 items-end outline-none">
             <span style={{ height: value ? `${Math.max(2, (value / top) * 100)}%` : 0 }}
-              className={`block w-full rounded-t group-hover:bg-emerald-800 group-focus:bg-emerald-800 dark:group-hover:bg-emerald-300 dark:group-focus:bg-emerald-300 ${k === bucket(today) ? "bg-emerald-700 dark:bg-emerald-400" : "bg-emerald-300 dark:bg-emerald-700"}`} />
+              className={`block w-full rounded-t group-hover:bg-emerald-800 group-focus:bg-emerald-800 dark:group-hover:bg-emerald-300 dark:group-focus:bg-emerald-300 ${k === (picked ?? bucket(today)) ? "bg-emerald-700 dark:bg-emerald-400" : "bg-emerald-300 dark:bg-emerald-700"}`} />
             <span className={`pointer-events-none absolute bottom-full z-10 mb-1 hidden whitespace-nowrap rounded bg-zinc-900 px-2 py-1 text-xs text-white group-hover:block group-focus:block dark:bg-zinc-100 dark:text-zinc-900 ${i >= bars.length / 2 ? "right-0" : "left-0"}`}>
               {label(k)}: {formatINR(value)}
             </span>
-          </div>
+          </Link>
         ))}
       </div>
       <p className="mt-1 flex justify-between gap-2 text-xs text-zinc-500">
@@ -335,15 +351,15 @@ function SpendBars({ rows, range, today }: { rows: Row[]; range: DateRange; toda
 }
 
 /** A head's approved vouchers for the chosen dates (from a tile). */
-function HeadVouchers({ rows, range }: { rows: Row[]; range: DateRange }) {
+function HeadVouchers({ rows, range, picked }: { rows: Row[]; range: DateRange; picked?: string }) {
   const list = [...rows].sort((a, b) => b.voucher_date.localeCompare(a.voucher_date) || b.voucher_no.localeCompare(a.voucher_no));
   return (
     <>
       <div>
-        <Link href={dashboardHref(range)} className="text-sm text-zinc-500">← Dashboard</Link>
+        <Link href={dashboardHref(range, { day: picked })} className="text-sm text-zinc-500">← Dashboard</Link>
         <h1 className="mt-1 text-2xl font-semibold">{rows[0] ? headName(rows[0]) : "No vouchers"}</h1>
         <p className="text-sm text-zinc-500">
-          {range.key === "custom" ? "" : `${RANGE_LABELS[range.key]}, `}{span(range.from, range.to)} · {plural(rows.length, "voucher")}
+          {picked ? barLabel(picked) : `${range.key === "custom" ? "" : `${RANGE_LABELS[range.key]}, `}${span(range.from, range.to)}`} · {plural(rows.length, "voucher")}
         </p>
       </div>
       {list.length > 0 && (
@@ -381,9 +397,10 @@ function Change({ cur, prev }: { cur: number; prev: number }) {
   );
 }
 
-function dashboardHref(range: DateRange, head?: string): string {
+function dashboardHref(range: DateRange, { head, day }: { head?: string; day?: string } = {}): string {
   const q = new URLSearchParams({ range: range.key });
   if (range.key === "custom") { q.set("from", range.from); q.set("to", range.to); }
+  if (day) q.set("day", day);
   if (head) q.set("head", head);
   return `/dashboard?${q}`;
 }

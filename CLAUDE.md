@@ -110,7 +110,7 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
 - Dashboard (`/dashboard`, accounts+admin; owner chose this layout from mockups, Jan 2027): "to approve" line, one date
   range (default **today**) driving everything, **expense** and **cash out** each with a line-by-line breakdown, **day book**
   (vouchers per day, `<details>`), expense-by-day bars (hidden for one day, months past 62 days), **tiles by head** → `?head=`
-  lists that head's vouchers for the range; flags at the end. All totals come from `dayBook()` in `lib/dashboard.ts`.
+  lists that head's vouchers for the range; tapping a bar (`?day=`) limits the tiles to it; flags at the end. All totals come from `dayBook()` in `lib/dashboard.ts`.
   Expense = approved `SPEND_TYPES`. Cash is counted once, when it moves: direct purchases and advances + suspense given +
   the part of settling bills above it (`suspenseTopUps`, bill date) − suspense returned (close date).
   Compared with `previousRange` (week/month: same days of the last one). Live via Realtime (`components/live-refresh.tsx`).
