@@ -4,7 +4,8 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FormMessage } from "@/components/pin-input";
 import { ReloadButton } from "@/components/reload-button";
-import type { HeadOption, VendorOption } from "@/components/voucher-form";
+import { formatINR } from "@/lib/money";
+import type { HeadOption, SuspenseContext, VendorOption } from "@/components/voucher-form";
 import { fieldClass, labelClass } from "@/lib/ui";
 import {
   CAPTURE_TYPES, PAYMENT_MODES, PAYMENT_MODE_LABELS, SALARY_ADVANCE_HEAD, VOUCHER_TYPE_LABELS, headDirectionFor, headRequired, parseAmount,
@@ -19,7 +20,7 @@ const FLAG_LABELS: Record<string, string> = {
 };
 
 export function ReviewForm({
-  id, status, updatedAt, isAdmin, nextId, heads, vendors, linked, staffNote, initial, flags,
+  id, status, updatedAt, isAdmin, nextId, heads, vendors, suspenses, staffNote, initial, flags,
 }: {
   id: string;
   status: string;
@@ -28,7 +29,8 @@ export function ReviewForm({
   nextId: string | null;
   heads: HeadOption[];
   vendors: VendorOption[];
-  linked: boolean;
+  /** Suspense vouchers this purchase can settle; null when its link can't be changed. */
+  suspenses: SuspenseContext[] | null;
   staffNote: string | null;
   initial: Fields;
   flags: string[];
@@ -115,12 +117,25 @@ export function ReviewForm({
       <div className="grid grid-cols-2 gap-3">
         <label className="flex flex-col gap-1">
           <span className={labelClass}>Type</span>
-          <select value={f.type} onChange={set("type")} disabled={!editable || linked} className={fieldClass}>
+          <select value={f.type} onChange={set("type")} disabled={!editable || !!f.suspenseId} className={fieldClass}>
             {[...new Set<VoucherType>([...CAPTURE_TYPES, initial.type as VoucherType])].map((t) => (
               <option key={t} value={t}>{VOUCHER_TYPE_LABELS[t]}</option>
             ))}
           </select>
         </label>
+        {editable && type === "purchase_bill" && suspenses && suspenses.length > 0 && (
+          <label className="col-span-2 flex flex-col gap-1">
+            <span className={labelClass}>Against a suspense voucher</span>
+            <select value={f.suspenseId ?? ""} onChange={set("suspenseId")} className={fieldClass}>
+              <option value="">None — a normal purchase</option>
+              {suspenses.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.voucherNo}{x.party ? ` · ${x.party}` : ""} · {formatINR(x.amount - x.settled)} left
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {input("voucherDate", "Date", { type: "date" })}
         {input("amount", "Total amount (₹)", { inputMode: "decimal", className: `${fieldClass} text-lg tabular-nums` })}
         {headRequired(type) && <label className="flex flex-col gap-1">

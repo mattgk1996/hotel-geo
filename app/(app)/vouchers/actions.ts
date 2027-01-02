@@ -1,10 +1,10 @@
 "use server";
 
-import { canReview } from "@/lib/auth/roles";
 import { createHash } from "node:crypto";
 import { requireStaff, type CurrentStaff } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { MAX_PAGES, headRequired, isCaptureType, isVoucherType, photoRequired } from "@/lib/vouchers";
+import { settleableSuspense, suspenseLinkFields } from "@/lib/suspense";
 import { cleanText, validateVoucherFields, type VoucherInput } from "@/lib/voucher-fields";
 
 export type { VoucherInput };
@@ -53,9 +53,8 @@ export async function saveVoucher(input: VoucherInput): Promise<ActionResult> {
     const existing = await editableVoucher(supabase, staff, input.id, statuses);
     if (!existing) return { ok: false, message: "This voucher can no longer be edited." };
     if (input.type !== existing.type && !isCaptureType(input.type)) return { ok: false, message: "Pick a voucher type." };
-    if (existing.suspense_id && input.type !== "purchase_bill") {
-      return { ok: false, message: "A voucher settling a suspense voucher must stay a purchase voucher." };
-    }
+    const link = await suspenseLinkFields(supabase, staff, existing, input.suspenseId, input.type);
+    if (!link.ok) return link;
     const checked = await validateVoucherFields(supabase, input);
     if (!checked.ok) return checked;
 
@@ -78,7 +77,7 @@ export async function saveVoucher(input: VoucherInput): Promise<ActionResult> {
 
     let update = supabase
       .from("vouchers")
-      .update({ ...checked.fields, staff_note: cleanText(input.staffNote, 1000) })
+      .update({ ...checked.fields, ...link.fields, staff_note: cleanText(input.staffNote, 1000) })
       .eq("id", existing.id)
       .eq("status", existing.status);
     if (submitted) update = update.eq("updated_at", input.updatedAt ?? new Date(0).toISOString());
@@ -122,19 +121,6 @@ export async function saveVoucher(input: VoucherInput): Promise<ActionResult> {
     .single();
   if (error || !data) return { ok: false, message: `Couldn't save: ${error?.message ?? "unknown error"}` };
   return { ok: true, id: data.id };
-}
-
-/** A suspense voucher the caller may settle: their own (or any, for admin), submitted or approved. */
-async function settleableSuspense(supabase: Supabase, staff: CurrentStaff, id: string) {
-  if (!UUID.test(id)) return null;
-  const { data } = await supabase
-    .from("vouchers")
-    .select("id, type, status, created_by, department_id, suspense_closed_at")
-    .eq("id", id)
-    .maybeSingle();
-  if (!data || data.type !== "suspense_voucher" || data.suspense_closed_at || !["submitted", "approved"].includes(data.status)) return null;
-  if (data.created_by !== staff.id && !canReview(staff.role)) return null;
-  return { id: data.id as string, department_id: data.department_id as string };
 }
 
 /** Uploads one compressed photo (FormData: voucherId, pageNo, file, width, height). */

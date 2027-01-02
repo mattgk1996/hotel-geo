@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireStaff } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { suspenseChoices } from "@/lib/suspense";
 import { loadVoucherOptions } from "@/lib/voucher-options";
 import { formatINR } from "@/lib/money";
 import { TypeChip } from "@/components/voucher-type";
@@ -91,6 +92,7 @@ export default async function VoucherPage(props: PageProps<"/vouchers/[id]">) {
           queried={v.status === "queried"}
           submittedVersion={submitted ? v.updated_at : undefined}
           existingPhotos={photos}
+          openSuspense={(await suspenseChoices(supabase, staff, v)) ?? []}
           {...(await loadVoucherOptions(staff))}
           initial={{
             type: v.type,
@@ -100,7 +102,7 @@ export default async function VoucherPage(props: PageProps<"/vouchers/[id]">) {
             headId: v.head_id ?? "",
             vendorName: v.vendor_name_raw ?? "",
             vendorId: v.vendor_id ?? "",
-            suspenseId: v.suspense_id ?? undefined,
+            suspenseId: v.suspense_id ?? "",
             invoiceNumber: v.invoice_number ?? "",
             paymentMode: v.payment_mode ?? "",
             chequeNumber: v.cheque_number ?? "",

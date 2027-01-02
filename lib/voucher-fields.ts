@@ -16,7 +16,7 @@ export type VoucherInput = {
   vendorName: string;
   /** Vendor from the master list ("" = not in list; vendorName is used instead). */
   vendorId: string;
-  /** Set when this purchase voucher settles (part of) a suspense voucher. */
+  /** The suspense voucher this purchase settles (part of). "" = none; undefined leaves an existing link alone. */
   suspenseId?: string;
   invoiceNumber: string;
   paymentMode: string;
@@ -42,7 +42,7 @@ export const cleanText = (s: string | undefined, max = 200) => {
  */
 export async function validateVoucherFields(
   supabase: Supabase,
-  input: Omit<VoucherInput, "id" | "departmentId" | "staffNote" | "suspenseId" | "vendorId" | "updatedAt"> & { vendorId?: string },
+  input: Omit<VoucherInput, "id" | "departmentId" | "staffNote" | "vendorId" | "updatedAt"> & { vendorId?: string },
   keep: { headId?: string | null; vendorId?: string | null } = {},
 ): Promise<{ ok: true; fields: Record<string, unknown> } | { ok: false; message: string }> {
   if (!isVoucherType(input.type)) return { ok: false, message: "Pick a voucher type." };

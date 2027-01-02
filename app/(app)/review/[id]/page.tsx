@@ -5,6 +5,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { UUID_RE } from "@/lib/form";
 import { formatINR } from "@/lib/money";
 import { signedPhotoUrls } from "@/lib/voucher-photos";
+import { suspenseChoices } from "@/lib/suspense";
 import { loadVoucherOptions } from "@/lib/voucher-options";
 import { TypeChip } from "@/components/voucher-type";
 import { type VoucherType } from "@/lib/vouchers";
@@ -43,11 +44,13 @@ export default async function ReviewVoucherPage(props: PageProps<"/review/[id]">
   const v = data as unknown as V | null;
   if (!v) notFound();
 
-  const [photos, options, { data: next }] = await Promise.all([
+  const editable = ["submitted", "queried"].includes(v.status) || (v.status === "approved" && staff.role === "admin");
+  const [photos, options, { data: next }, suspenses] = await Promise.all([
     signedPhotoUrls(supabase, v.voucher_images),
     loadVoucherOptions(staff),
     supabase.from("vouchers").select("id").eq("status", "submitted").neq("id", v.id)
       .order("created_at", { ascending: true }).limit(1),
+    editable ? suspenseChoices(supabase, staff, v) : null,
   ]);
 
   // An approved voucher may use a head or vendor that has since been deactivated: keep it in the lists.
@@ -92,10 +95,10 @@ export default async function ReviewVoucherPage(props: PageProps<"/review/[id]">
           nextId={next?.[0]?.id ?? null}
           heads={heads}
           vendors={vendors}
-          linked={!!v.suspense_id}
+          suspenses={suspenses}
           staffNote={v.staff_note}
           initial={{
-            type: v.type, voucherDate: v.voucher_date, amount: s(v.total_amount), headId: v.head_id ?? "",
+            type: v.type, suspenseId: v.suspense_id ?? "", voucherDate: v.voucher_date, amount: s(v.total_amount), headId: v.head_id ?? "",
             vendorName: v.vendor_name_raw ?? "", vendorId: v.vendor_id ?? "", vendorGstin: v.vendor_gstin ?? "", invoiceNumber: v.invoice_number ?? "",
             paymentMode: v.payment_mode ?? "", chequeNumber: v.cheque_number ?? "", chequeDate: v.cheque_date ?? "",
             chequeBank: v.cheque_bank ?? "", upiReference: v.upi_reference ?? "",

@@ -139,7 +139,8 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
 - Suspense vouchers need no photo or head. They're settled by purchase vouchers with `suspense_id`
   pointing back (`/vouchers/new?suspense=<id>`, `lib/suspense.ts`, `components/suspense-panel.tsx`). A new
   purchase can also be tagged from the New voucher form ("Against a suspense voucher", `openSuspenses`:
-  submitted/approved with money left; FO sees only their own).
+  submitted/approved with money left; FO sees only their own), or linked, moved or unlinked later wherever the purchase can be
+  edited (`suspenseChoices`, `suspenseLinkFields`). The link is fixed once that suspense voucher is closed.
 - **Salary advance voucher** (`staff_advance`): just staff name (`vendor_name_raw`), amount, date, payment mode, optional
   photo. The server sets head `STF-ADV` (`SALARY_ADVANCE_HEAD`), which other types don't offer. Normal review; counts as
   expense and cash outflow once approved. The owner dropped an earlier request → approval → pay flow (2 Jan 2027); don't

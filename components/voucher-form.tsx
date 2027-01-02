@@ -54,7 +54,7 @@ export function VoucherForm({
   departments?: DeptOption[];
   vendors: VendorOption[];
   suspense?: SuspenseContext;
-  /** Open suspense voucher a new purchase can be tagged to (shown only when creating). */
+  /** Suspense vouchers this purchase can be tagged to. */
   openSuspense?: SuspenseContext[];
   queried?: boolean;
   /** `updated_at` of a submitted voucher being corrected: details only, no photos, and it stays submitted. */
@@ -107,15 +107,15 @@ export function VoucherForm({
   const totalPages = existingPhotos.length + pages.length;
   const set = (k: keyof Fields) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }));
 
-  const linked = !!suspense || !!initial.suspenseId;
-  const canTag = !linked && !voucherId && type === "purchase_bill" && openSuspense.length > 0;
+  const linked = !!suspense; // started from a suspense voucher: fixed
+  const canTag = !linked && type === "purchase_bill" && openSuspense.length > 0;
   const tagged = canTag ? openSuspense.find((s) => s.id === f.suspenseId) : undefined;
 
   function tagSuspense(value: string) {
     const s = openSuspense.find((x) => x.id === value);
     setF((prev) => ({
       ...prev,
-      suspenseId: s?.id,
+      suspenseId: s?.id ?? "",
       amount: s && !prev.amount ? String(Math.round((s.amount - s.settled) * 100) / 100) : prev.amount,
     }));
   }
@@ -131,7 +131,7 @@ export function VoucherForm({
       return {
         ...s,
         type: next,
-        suspenseId: next === "purchase_bill" ? s.suspenseId : undefined,
+        suspenseId: next === "purchase_bill" ? s.suspenseId : "",
         headId: keepHead ? s.headId : "",
         vendorId: keepVendor ? s.vendorId : "",
         vendorName: swapName ? "" : s.vendorName,
@@ -272,7 +272,7 @@ export function VoucherForm({
           <span className="font-semibold">{formatINR(suspense.amount - suspense.settled)}</span> left.
         </p>
       )}
-      {!linked && (
+      {!linked && !(voucherId && f.suspenseId) && (
         <fieldset className="flex flex-col gap-2">
           <legend className={label}>Voucher</legend>
           <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -291,7 +291,7 @@ export function VoucherForm({
       {canTag && (
         <label className="flex flex-col gap-1">
           <span className={label}>Against a suspense voucher (optional)</span>
-          <select value={f.suspenseId ?? ""} onChange={(e) => tagSuspense(e.target.value)} disabled={!!id} className={field}>
+          <select value={f.suspenseId ?? ""} onChange={(e) => tagSuspense(e.target.value)} className={field}>
             <option value="">None — a normal purchase</option>
             {openSuspense.map((s) => (
               <option key={s.id} value={s.id}>

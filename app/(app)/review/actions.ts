@@ -5,10 +5,10 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { UUID_RE } from "@/lib/form";
 import { isValidGstin } from "@/lib/gstin";
 import { cleanText, validateVoucherFields, type VoucherInput } from "@/lib/voucher-fields";
-import { resyncSuspenseReturned, suspenseReturn, suspenseSummary } from "@/lib/suspense";
+import { resyncSuspenseReturned, suspenseLinkFields, suspenseReturn, suspenseSummary } from "@/lib/suspense";
 import { headRequired, isVoucherType, parseAmount } from "@/lib/vouchers";
 
-export type ReviewInput = Omit<VoucherInput, "departmentId" | "staffNote" | "suspenseId" | "updatedAt"> & {
+export type ReviewInput = Omit<VoucherInput, "departmentId" | "staffNote" | "updatedAt"> & {
   id: string;
   /** `updated_at` the reviewer's form was loaded from, so a version they haven't seen can't be approved. */
   updatedAt: string;
@@ -62,9 +62,8 @@ export async function reviewVoucher(input: ReviewInput, decision: Decision): Pro
   if (decision === "query" && !note) return { ok: false, message: "Write what you need from the staff member." };
   if (decision === "reject" && !note) return { ok: false, message: "Write the reason for rejecting." };
 
-  if (v.suspense_id && input.type !== "purchase_bill") {
-    return { ok: false, message: "A voucher settling a suspense voucher must stay a purchase voucher." };
-  }
+  const link = await suspenseLinkFields(supabase, me, v, input.suspenseId, input.type);
+  if (!link.ok) return link;
   const wasApproved = v.status === "approved";
   const suspense = v.type === "suspense_voucher" ? await suspenseSummary(supabase, v.id) : null;
   if (suspense && input.type !== v.type && (suspense.linked.length > 0 || suspense.closedAt)) {
@@ -112,6 +111,7 @@ export async function reviewVoucher(input: ReviewInput, decision: Decision): Pro
   const status = { approve: "approved", query: "queried", reject: "rejected", save: v.status }[decision];
   const update = {
     ...checked.fields,
+    ...link.fields,
     ...tax,
     vendor_gstin: gstin,
     vendor_id: vendorId,

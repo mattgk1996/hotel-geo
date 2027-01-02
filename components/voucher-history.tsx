@@ -15,8 +15,9 @@ type Entry = {
 type Change = { key: string; label: string; from: string; to: string };
 
 /** Fields shown in the trail, in display order. Notes, status and review stamps are shown separately. */
-const FIELDS: Record<string, { label: string; kind?: "money" | "date" | "type" | "mode" | "head" | "vendor" | "department" }> = {
+const FIELDS: Record<string, { label: string; kind?: "money" | "date" | "type" | "mode" | "head" | "vendor" | "department" | "suspense" }> = {
   type: { label: "Type", kind: "type" },
+  suspense_id: { label: "Against suspense voucher", kind: "suspense" },
   department_id: { label: "Department", kind: "department" },
   voucher_date: { label: "Date", kind: "date" },
   total_amount: { label: "Amount", kind: "money" },
@@ -73,6 +74,11 @@ export async function VoucherHistory({ voucherId }: { voucherId: string }) {
       for (const r of found ?? []) names.set(r.id as string, r.name as string);
     }),
   );
+  const suspenseIds = ids("suspense_id");
+  if (suspenseIds.length) {
+    const { data: found } = await supabase.from("vouchers").select("id, voucher_no").in("id", suspenseIds);
+    for (const r of found ?? []) names.set(r.id as string, r.voucher_no as string);
+  }
 
   const show = (key: string, value: unknown): string => {
     if (value === null || value === undefined || value === "") return "blank";
@@ -82,7 +88,7 @@ export async function VoucherHistory({ voucherId }: { voucherId: string }) {
       case "date": return day.format(new Date(`${text}T00:00:00Z`));
       case "type": return VOUCHER_TYPE_LABELS[text as VoucherType] ?? text;
       case "mode": return PAYMENT_MODE_LABELS[text as PaymentMode] ?? text;
-      case "head": case "vendor": case "department": return names.get(text) ?? "unknown";
+      case "head": case "vendor": case "department": case "suspense": return names.get(text) ?? "unknown";
       default: return text;
     }
   };
