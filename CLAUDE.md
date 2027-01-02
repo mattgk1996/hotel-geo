@@ -135,7 +135,9 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
   **Suspense voucher (`suspense_voucher`)** or **Salary advance voucher (`staff_advance`)** — `CAPTURE_TYPES` in `lib/vouchers.ts`. No sales or income:
   income heads are hidden from forms and the heads master. Other enum values are legacy only.
 - Purchase vouchers pick the vendor from the vendor master (or "Not in list" free text); the vendor's
-  default head pre-fills the head.
+  default head pre-fills the head. A typed name joins the vendor master once the voucher is submitted (any role; owner,
+  2 Jan 2027): trigger `link_typed_vendor` (migration 13) links it, or adds it, ignoring capitals and extra spaces; a name
+  that only matches a deactivated vendor stays unlinked. Salary advance and suspense names are never added.
 - Suspense vouchers need no photo or head. They're settled by purchase vouchers with `suspense_id`
   pointing back (`/vouchers/new?suspense=<id>`, `lib/suspense.ts`, `components/suspense-panel.tsx`). A new
   purchase can also be tagged from the New voucher form ("Against a suspense voucher", `openSuspenses`:

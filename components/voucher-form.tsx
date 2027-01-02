@@ -394,7 +394,10 @@ export function VoucherForm({
               <option value="__other">Not in list…</option>
             </select>
             {otherVendor && (
-              <input value={f.vendorName} onChange={set("vendorName")} placeholder="Vendor name" className={`${field} mt-1`} />
+              <>
+                <input value={f.vendorName} onChange={set("vendorName")} placeholder="Vendor name" className={`${field} mt-1`} />
+                {type === "purchase_bill" && <span className="text-xs text-zinc-500">Added to the vendor list when you submit.</span>}
+              </>
             )}
           </label>
         ) : (

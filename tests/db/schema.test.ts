@@ -37,14 +37,14 @@ describe("seed data", () => {
     expect(rows.map((r) => r.name)).toEqual(["Accounts", "Front Office", "Store"]);
   });
 
-  it("creates 29 spending heads (spec §6 + salary advance) and 3 income heads", async () => {
+  it("creates 30 spending heads (spec §6 + salary advance, firewood) and 3 income heads", async () => {
     const out = await one<{ n: number }>(
       "select count(*)::int as n from public.expense_heads where direction = 'out'",
     );
     const inc = await one<{ codes: string[] }>(
       "select array_agg(code order by code) as codes from public.expense_heads where direction = 'in'",
     );
-    expect(out.n).toBe(29);
+    expect(out.n).toBe(30);
     expect(inc.codes).toEqual(["INC-FB", "INC-OTH", "INC-ROOM"]);
   });
 
@@ -81,7 +81,7 @@ describe("seed data", () => {
               (select count(*) from public.expense_heads)::int as h,
               (select count(*) from public.staff)::int as s`,
     );
-    expect(c).toEqual({ d: 3, h: 32, s: 1 });
+    expect(c).toEqual({ d: 3, h: 33, s: 1 });
   });
 });
 
@@ -153,7 +153,7 @@ describe("security", () => {
       expect(h.app_health).toMatchObject({
         ok: true,
         departments: 3,
-        expense_heads: 32,
+        expense_heads: 33,
         admins: 1,
         admins_linked: 1,
       });

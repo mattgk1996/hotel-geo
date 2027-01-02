@@ -30,6 +30,7 @@ insert into public.expense_heads (code, name, group_name, hints, direction, sort
   ('UT-WATER', 'Water',                      'Utilities',             array['water tanker','BWSSB'],                                     'out', 140),
   ('UT-GAS',   'Gas / LPG',                  'Utilities',             array['LPG','cylinder','gas'],                                     'out', 150),
   ('UT-DSL',   'Diesel (generator)',         'Utilities',             array['diesel','DG'],                                              'out', 160),
+  ('UT-WOOD',  'Firewood / Fire Pellet',     'Utilities',             array['firewood','fire pellet','pellets','wood'],                  'out', 165),
   ('ADM-STAT', 'Printing & stationery',      'Administrative',        array['stationery','printing','pen','register'],                   'out', 170),
   ('ADM-COUR', 'Postage & courier',          'Administrative',        array['courier','speed post'],                                     'out', 180),
   ('ADM-TEL',  'Telephone & internet',       'Administrative',        array['recharge','broadband','Airtel','Jio'],                      'out', 190),

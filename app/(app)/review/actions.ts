@@ -129,7 +129,7 @@ export async function reviewVoucher(input: ReviewInput, decision: Decision): Pro
     .eq("id", v.id)
     .eq("status", v.status)
     .eq("updated_at", input.updatedAt ?? new Date(0).toISOString())
-    .select("updated_at");
+    .select("updated_at, vendor_id"); // the database links a typed vendor name (migration 13)
   if (error) return { ok: false, message: `Couldn't save: ${error.message}` };
   if (!saved.length) {
     return { ok: false, stale: true, message: "This voucher was changed while you had it open. Reload to see the latest before deciding." };
@@ -141,7 +141,7 @@ export async function reviewVoucher(input: ReviewInput, decision: Decision): Pro
   const newHead = checked.fields.head_id as string | null;
   if (v.head_id && newHead && v.head_id !== newHead) {
     await supabase.from("head_corrections").insert({
-      voucher_id: v.id, vendor_id: vendorId, from_head_id: v.head_id, to_head_id: newHead, corrected_by: me.id,
+      voucher_id: v.id, vendor_id: saved[0].vendor_id, from_head_id: v.head_id, to_head_id: newHead, corrected_by: me.id,
     });
   }
 
