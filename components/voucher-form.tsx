@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FormMessage } from "@/components/pin-input";
+import { ReloadButton } from "@/components/reload-button";
 import { compressImage } from "@/lib/compress-image";
 import { formatINR } from "@/lib/money";
 import {
@@ -43,6 +44,7 @@ export function VoucherForm({
   suspense,
   openSuspense = [],
   queried = false,
+  submittedVersion,
 }: {
   voucherId?: string;
   initial: Fields;
@@ -55,6 +57,8 @@ export function VoucherForm({
   /** Open suspense voucher a new purchase can be tagged to (shown only when creating). */
   openSuspense?: SuspenseContext[];
   queried?: boolean;
+  /** `updated_at` of a submitted voucher being corrected: details only, no photos, and it stays submitted. */
+  submittedVersion?: string;
 }) {
   const router = useRouter();
   const [id, setId] = useState(voucherId);
@@ -63,6 +67,11 @@ export function VoucherForm({
   const [uploadedCount, setUploadedCount] = useState(0); // new pages already uploaded (after a partial failure)
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const correcting = submittedVersion !== undefined;
+  // The version these fields came from. Kept in state: a background refresh must not make old fields look current.
+  const [version, setVersion] = useState(submittedVersion);
+  const [stale, setStale] = useState(false);
+  const [savedNote, setSavedNote] = useState(false);
   // "Not in list": vendor typed by hand instead of picked from the master.
   const [otherVendor, setOtherVendor] = useState(!initial.vendorId && !!initial.vendorName);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -183,6 +192,27 @@ export function VoucherForm({
     });
   }
 
+  /** Saves corrections to a voucher that is already submitted. */
+  async function saveCorrection() {
+    setError(null);
+    setSavedNote(false);
+    setBusy("Saving…");
+    try {
+      const r = await saveVoucher({ ...f, id, updatedAt: version });
+      if (!r.ok) {
+        setStale(!!r.stale);
+        return setError(r.message);
+      }
+      setVersion(r.updatedAt);
+      setSavedNote(true);
+      router.refresh();
+    } catch {
+      setError("Network problem. Check your connection and try again — nothing is lost.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function save(submit: boolean) {
     setError(null);
     if (submit && photoRequired(type) && totalPages === 0) {
@@ -229,6 +259,11 @@ export function VoucherForm({
 
   return (
     <div className="flex flex-col gap-5">
+      {correcting && (
+        <p className="rounded-xl bg-zinc-100 p-3 text-sm dark:bg-zinc-900">
+          Submitted. You can still correct the details until it&apos;s approved. Changes show in the edit trail.
+        </p>
+      )}
       {/* Type */}
       {suspense && (
         <p className="rounded-xl bg-sky-50 p-3 text-sm text-sky-900 dark:bg-sky-950 dark:text-sky-200">
@@ -309,7 +344,7 @@ export function VoucherForm({
             ))}
           </div>
         )}
-        {totalPages < MAX_PAGES && (
+        {!correcting && totalPages < MAX_PAGES && (
           <div className="mt-2 grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -422,9 +457,15 @@ export function VoucherForm({
       </section>
 
       {error && <FormMessage state={{ ok: false, message: error }} />}
+      {stale && <ReloadButton />}
+      {savedNote && !busy && <FormMessage state={{ ok: true, message: "Changes saved." }} />}
       {busy && <p role="status" className="text-sm text-zinc-500">{busy}</p>}
 
-      <div className="grid grid-cols-2 gap-2">
+      {correcting ? (
+        <button type="button" disabled={!!busy} onClick={saveCorrection} className="h-14 rounded-xl bg-emerald-700 font-semibold text-white disabled:opacity-50">
+          Save changes
+        </button>
+      ) : <div className="grid grid-cols-2 gap-2">
         {!queried && (
           <button type="button" disabled={!!busy} onClick={() => save(false)} className="h-14 rounded-xl border border-zinc-300 font-semibold disabled:opacity-50 dark:border-zinc-700">
             Save draft
@@ -438,7 +479,7 @@ export function VoucherForm({
         >
           {queried ? "Resubmit" : "Submit"}
         </button>
-      </div>
+      </div>}
     </div>
   );
 }

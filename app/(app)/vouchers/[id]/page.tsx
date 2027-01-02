@@ -19,6 +19,7 @@ type Voucher = {
   type: VoucherType;
   status: string;
   created_by: string;
+  updated_at: string;
   department_id: string;
   voucher_date: string;
   total_amount: string;
@@ -57,7 +58,9 @@ export default async function VoucherPage(props: PageProps<"/vouchers/[id]">) {
 
   const photos = await signedPhotoUrls(supabase, v.voucher_images);
 
-  const editable = v.created_by === staff.id && (v.status === "draft" || v.status === "queried");
+  // FO can also correct their own submitted voucher until it's approved (accounts/admin do that in Review).
+  const submitted = v.status === "submitted" && staff.role === "staff";
+  const editable = v.created_by === staff.id && (v.status === "draft" || v.status === "queried" || submitted);
 
   return (
     <>
@@ -86,6 +89,7 @@ export default async function VoucherPage(props: PageProps<"/vouchers/[id]">) {
         <VoucherForm
           voucherId={v.id}
           queried={v.status === "queried"}
+          submittedVersion={submitted ? v.updated_at : undefined}
           existingPhotos={photos}
           {...(await loadVoucherOptions(staff))}
           initial={{

@@ -3,25 +3,27 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FormMessage } from "@/components/pin-input";
+import { ReloadButton } from "@/components/reload-button";
 import type { HeadOption, VendorOption } from "@/components/voucher-form";
 import { fieldClass, labelClass } from "@/lib/ui";
 import {
   CAPTURE_TYPES, PAYMENT_MODES, PAYMENT_MODE_LABELS, SALARY_ADVANCE_HEAD, VOUCHER_TYPE_LABELS, headDirectionFor, headRequired, parseAmount,
   type VoucherType,
 } from "@/lib/vouchers";
-import { reviewVoucher, voidVoucher, type Decision, type ReviewInput } from "../actions";
+import { reviewVoucher, voidVoucher, type Decision, type ReviewInput, type ReviewResult } from "../actions";
 
-type Fields = Omit<ReviewInput, "id">;
+type Fields = Omit<ReviewInput, "id" | "updatedAt">;
 
 const FLAG_LABELS: Record<string, string> = {
   amount_mismatch: "Amount mismatch", duplicate_suspect: "Possible duplicate", low_confidence: "Low confidence", old_date: "Old date",
 };
 
 export function ReviewForm({
-  id, status, canVoid, nextId, heads, vendors, linked, staffNote, initial, flags,
+  id, status, updatedAt, canVoid, nextId, heads, vendors, linked, staffNote, initial, flags,
 }: {
   id: string;
   status: string;
+  updatedAt: string;
   canVoid: boolean;
   nextId: string | null;
   heads: HeadOption[];
@@ -33,7 +35,9 @@ export function ReviewForm({
 }) {
   const router = useRouter();
   const [f, setF] = useState<Fields>(initial);
-  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  // The version these fields came from. Kept in state: a background refresh must not make old fields look current.
+  const [version, setVersion] = useState(updatedAt);
+  const [result, setResult] = useState<ReviewResult | null>(null);
   const [pending, start] = useTransition();
   const set = (k: keyof Fields) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }));
 
@@ -57,8 +61,9 @@ export function ReviewForm({
   function act(decision: Decision) {
     setResult(null);
     start(async () => {
-      const r = await reviewVoucher({ ...f, id }, decision);
+      const r = await reviewVoucher({ ...f, id, updatedAt: version }, decision);
       setResult(r);
+      if (r.updatedAt) setVersion(r.updatedAt);
       if (r.ok && decision !== "save") router.push(nextId ? `/review/${nextId}` : "/review");
       else if (r.ok) router.refresh();
     });
@@ -184,6 +189,7 @@ export function ReviewForm({
       )}
 
       {result && <FormMessage state={result} />}
+      {result?.stale && <ReloadButton />}
 
       {reviewable && (
         <div className="grid grid-cols-2 gap-2">

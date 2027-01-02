@@ -8,8 +8,10 @@ import { cleanText, validateVoucherFields, type VoucherInput } from "@/lib/vouch
 import { suspenseSummary } from "@/lib/suspense";
 import { headRequired, isVoucherType, parseAmount } from "@/lib/vouchers";
 
-export type ReviewInput = Omit<VoucherInput, "departmentId" | "staffNote" | "suspenseId"> & {
+export type ReviewInput = Omit<VoucherInput, "departmentId" | "staffNote" | "suspenseId" | "updatedAt"> & {
   id: string;
+  /** `updated_at` the reviewer's form was loaded from, so a version they haven't seen can't be approved. */
+  updatedAt: string;
   vendorGstin: string;
   taxableValue: string;
   cgst: string;
@@ -19,7 +21,7 @@ export type ReviewInput = Omit<VoucherInput, "departmentId" | "staffNote" | "sus
 };
 
 export type Decision = "approve" | "save" | "query" | "reject";
-export type ReviewResult = { ok: boolean; message: string };
+export type ReviewResult = { ok: boolean; message: string; stale?: boolean; updatedAt?: string };
 
 const optMoney = (s: string) => (s.trim() === "" ? null : parseAmount(s));
 
@@ -103,8 +105,17 @@ export async function reviewVoucher(input: ReviewInput, decision: Decision): Pro
     ...(decision === "save" ? {} : { reviewed_by: me.id, reviewed_at: new Date().toISOString() }),
   };
 
-  const { error } = await supabase.from("vouchers").update(update).eq("id", v.id);
+  const { data: saved, error } = await supabase
+    .from("vouchers")
+    .update(update)
+    .eq("id", v.id)
+    .eq("status", v.status)
+    .eq("updated_at", input.updatedAt ?? new Date(0).toISOString())
+    .select("updated_at");
   if (error) return { ok: false, message: `Couldn't save: ${error.message}` };
+  if (!saved.length) {
+    return { ok: false, stale: true, message: "This voucher was changed while you had it open. Reload to see the latest before deciding." };
+  }
 
   // Remember head corrections so vendors learn a default head (3 corrections → default).
   const newHead = checked.fields.head_id as string | null;
@@ -115,7 +126,7 @@ export async function reviewVoucher(input: ReviewInput, decision: Decision): Pro
   }
 
   const done = { approve: "Approved.", query: "Sent back with your query.", reject: "Rejected.", save: "Saved." }[decision];
-  return { ok: true, message: done };
+  return { ok: true, message: done, updatedAt: saved[0].updated_at as string };
 }
 
 /** Admin only: void an approved voucher (soft). */

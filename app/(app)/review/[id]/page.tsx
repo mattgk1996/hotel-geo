@@ -20,7 +20,7 @@ type V = {
   cheque_bank: string | null; upi_reference: string | null;
   vendor_id: string | null; suspense_id: string | null; staff_note: string | null;
   accounts_note: string | null; taxable_value: string | null; cgst: string | null; sgst: string | null; igst: string | null;
-  flags: string[]; created_at: string;
+  flags: string[]; created_at: string; updated_at: string;
   departments: { name: string } | null; creator: { full_name: string } | null;
   voucher_images: { storage_path: string; page_no: number }[];
 };
@@ -78,6 +78,7 @@ export default async function ReviewVoucherPage(props: PageProps<"/review/[id]">
         <ReviewForm
           id={v.id}
           status={v.status}
+          updatedAt={v.updated_at}
           canVoid={staff.role === "admin"}
           nextId={next?.[0]?.id ?? null}
           heads={options.heads}

@@ -9,7 +9,7 @@ import { cleanText, validateVoucherFields, type VoucherInput } from "@/lib/vouch
 
 export type { VoucherInput };
 
-export type ActionResult = { ok: true; id: string } | { ok: false; message: string };
+export type ActionResult = { ok: true; id: string; updatedAt?: string } | { ok: false; message: string; stale?: boolean };
 
 const BUCKET = "voucher-images";
 const MAX_UPLOAD_BYTES = 1_500_000;
@@ -17,25 +17,40 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Supabase = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 
-/** The caller's own voucher, if it is still editable from the capture screen (draft or queried). */
-async function editableVoucher(supabase: Supabase, staff: CurrentStaff, id: string) {
+/** The caller's own voucher, if it is in one of the statuses (default: draft or queried). */
+async function editableVoucher(supabase: Supabase, staff: CurrentStaff, id: string, statuses = ["draft", "queried"]) {
   if (!UUID.test(id)) return null;
   const { data } = await supabase
     .from("vouchers")
     .select("id, type, status, created_by, department_id, suspense_id")
     .eq("id", id)
     .maybeSingle();
-  if (!data || data.created_by !== staff.id || !["draft", "queried"].includes(data.status)) return null;
+  if (!data || data.created_by !== staff.id || !statuses.includes(data.status)) return null;
   return data as { id: string; type: string; status: string; created_by: string; department_id: string; suspense_id: string | null };
 }
 
-/** Creates the voucher as a draft, or updates the caller's draft/queried voucher. Never changes status. */
+/** What still stops a voucher from being with Accounts, or null when it is complete. */
+function missingToSubmit(v: { type: string; amount: number; headId: unknown; name: unknown; pages: number }): string | null {
+  if (!isVoucherType(v.type)) return "Pick a voucher type.";
+  if (photoRequired(v.type) && v.pages === 0) return "Add at least one photo before submitting.";
+  if (!(v.amount > 0)) return "Enter the amount before submitting.";
+  if (!v.headId && headRequired(v.type)) return "Pick an expense head before submitting.";
+  if (v.type === "staff_advance" && !v.name) return "Enter the staff member's name before submitting.";
+  return null;
+}
+
+/**
+ * Creates the voucher as a draft, or updates the caller's own voucher: draft, queried, or (FO) submitted
+ * and not yet approved. Never changes status.
+ */
 export async function saveVoucher(input: VoucherInput): Promise<ActionResult> {
   const staff = await requireStaff();
   const supabase = await createSupabaseServerClient();
 
   if (input.id) {
-    const existing = await editableVoucher(supabase, staff, input.id);
+    // Accounts/admin correct submitted vouchers in Review.
+    const statuses = staff.role === "staff" ? ["draft", "queried", "submitted"] : ["draft", "queried"];
+    const existing = await editableVoucher(supabase, staff, input.id, statuses);
     if (!existing) return { ok: false, message: "This voucher can no longer be edited." };
     if (input.type !== existing.type && !isCaptureType(input.type)) return { ok: false, message: "Pick a voucher type." };
     if (existing.suspense_id && input.type !== "purchase_bill") {
@@ -43,12 +58,36 @@ export async function saveVoucher(input: VoucherInput): Promise<ActionResult> {
     }
     const checked = await validateVoucherFields(supabase, input);
     if (!checked.ok) return checked;
-    const { error } = await supabase
+
+    const submitted = existing.status === "submitted";
+    if (submitted) {
+      // It is already with Accounts, so it must stay complete.
+      const { count } = await supabase
+        .from("voucher_images").select("id", { count: "exact", head: true }).eq("voucher_id", existing.id);
+      const missing = missingToSubmit({
+        type: input.type, amount: Number(checked.fields.total_amount), headId: checked.fields.head_id,
+        name: checked.fields.vendor_name_raw, pages: count ?? 0,
+      });
+      if (missing) return { ok: false, message: missing.replace(" before submitting", "") };
+      if (existing.type === "suspense_voucher" && input.type !== existing.type) {
+        const { count: bills } = await supabase
+          .from("vouchers").select("id", { count: "exact", head: true }).eq("suspense_id", existing.id);
+        if (bills) return { ok: false, message: "This suspense voucher already has purchase vouchers against it, so its type can't change." };
+      }
+    }
+
+    let update = supabase
       .from("vouchers")
       .update({ ...checked.fields, staff_note: cleanText(input.staffNote, 1000) })
-      .eq("id", existing.id);
+      .eq("id", existing.id)
+      .eq("status", existing.status);
+    if (submitted) update = update.eq("updated_at", input.updatedAt ?? new Date(0).toISOString());
+    const { data: saved, error } = await update.select("updated_at");
     if (error) return { ok: false, message: `Couldn't save: ${error.message}` };
-    return { ok: true, id: existing.id };
+    if (!saved.length) {
+      return { ok: false, stale: true, message: "Accounts changed or reviewed this voucher while you had it open. Reload to see the latest." };
+    }
+    return { ok: true, id: existing.id, updatedAt: saved[0].updated_at as string };
   }
 
   if (!isCaptureType(input.type)) return { ok: false, message: "Pick a voucher type." };
@@ -159,17 +198,10 @@ export async function submitVoucher(id: string): Promise<ActionResult> {
   if (!v) return { ok: false, message: "Voucher not found." };
 
   const pages = (v.voucher_images as unknown as { count: number }[])[0]?.count ?? 0;
-  if (isVoucherType(v.type) && photoRequired(v.type) && pages === 0) {
-    return { ok: false, message: "Add at least one photo before submitting." };
-  }
-  if (!(Number(v.total_amount) > 0)) return { ok: false, message: "Enter the amount before submitting." };
-  if (!v.head_id && isVoucherType(v.type) && headRequired(v.type)) {
-    return { ok: false, message: "Pick an expense head before submitting." };
-  }
-
-  if (v.type === "staff_advance" && !v.vendor_name_raw) {
-    return { ok: false, message: "Enter the staff member's name before submitting." };
-  }
+  const missing = missingToSubmit({
+    type: v.type, amount: Number(v.total_amount), headId: v.head_id, name: v.vendor_name_raw, pages,
+  });
+  if (missing) return { ok: false, message: missing };
 
   const { error } = await supabase.from("vouchers").update({ status: "submitted" }).eq("id", voucher.id);
   if (error) return { ok: false, message: `Couldn't submit: ${error.message}` };

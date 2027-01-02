@@ -134,21 +134,28 @@ describe("staff", () => {
     ).rejects.toThrow(/row-level security/);
   });
 
-  it("can edit and submit a draft, then cannot edit it once submitted", async () => {
+  it("can edit their voucher until it is approved, without changing its status", async () => {
     const [v] = await as("store", () =>
       rows<{ id: string }>(insertVoucherSql, ["draft", "Store", users.store.staffId]),
     );
     await as("store", async () => {
       await db.query("update public.vouchers set total_amount = 250, staff_note = 'tea' where id = $1", [v.id]);
       await db.query("update public.vouchers set status = 'submitted' where id = $1", [v.id]);
-      // Submitted: the row is no longer updatable by staff, so this silently matches nothing.
+      await db.query("update public.vouchers set total_amount = 300 where id = $1", [v.id]);
+      await expect(
+        db.query("update public.vouchers set status = 'draft' where id = $1", [v.id]),
+      ).rejects.toThrow(/cannot move/);
+    });
+    await as("accounts", () => db.query("update public.vouchers set status = 'approved' where id = $1", [v.id]));
+    await as("store", async () => {
+      // Approved: the row is no longer updatable by staff, so this silently matches nothing.
       await db.query("update public.vouchers set total_amount = 999 where id = $1", [v.id]);
     });
     const [after] = await rows<{ total_amount: string; status: string }>(
       "select total_amount, status from public.vouchers where id = $1",
       [v.id],
     );
-    expect(after).toEqual({ total_amount: "250.00", status: "submitted" });
+    expect(after).toEqual({ total_amount: "300.00", status: "approved" });
   });
 
   it("cannot approve their own voucher or set review fields", async () => {

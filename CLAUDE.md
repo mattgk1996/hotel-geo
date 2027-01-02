@@ -62,7 +62,7 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
   role). Helpers: `current_staff_id()`, `current_staff_role()`, `is_accounts_or_admin()`, `is_admin()`.
   Tests assert every table has RLS on and a policy — keep it that way; add RLS tests with new policies.
 - `guard_voucher_write` trigger enforces what RLS can't: staff can't touch review/flag/Tally fields,
-  staff transitions are only draft→submitted and queried→submitted, only admin can void.
+  staff transitions are only draft→submitted and queried→submitted (submitted stays submitted when corrected), only admin can void.
 - `public.app_health()` is the only anon-callable function.
 - Money columns are `numeric(12,2)`; display with `formatINR` from `lib/money.ts` (₹1,23,456.00).
 - Voucher numbers `HG-YYMM-NNNN` (IST month) are assigned by a trigger; don't set them in app code.
@@ -91,7 +91,7 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
   Next keeps visited pages alive (React Activity): the form resets itself in a `useLayoutEffect` cleanup after
   a successful save of a new voucher, so New voucher doesn't reopen the last one. Watch for this in other forms.
 - Actions in `app/(app)/vouchers/actions.ts`: `saveVoucher` (create draft / update own draft or
-  queried), `uploadVoucherPage` (one page per call; `serverActions.bodySizeLimit` is 2mb),
+  queried, or FO's own submitted), `uploadVoucherPage` (one page per call; `serverActions.bodySizeLimit` is 2mb),
   `submitVoucher` (needs photo unless `collection`, amount > 0, head).
 - Storage objects are `voucher-images/<voucher_id>/p<n>-<sha12>.jpg`; storage RLS (migration 5)
   mirrors voucher access. Photos are shown via 10-minute signed URLs.
@@ -107,6 +107,8 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
   vendor default after 3. Vendor is linked by exact name or GSTIN match (`lib/gstin.ts` checks checksum).
 - **Edit trail** (`components/voucher-history.tsx`, on the voucher and review pages): who, when and old → new per field, from
   `audit_log`. A new voucher column needs an entry in its `FIELDS`. FO see "Accounts / Admin" for reviewers (RLS hides staff rows).
+- **FO corrections after submitting** (owner, 2 Jan 2027; migration 12): FO can edit the details (not photos) of their own voucher
+  until it's approved. Saves and review decisions carry the loaded `updated_at`; if the row has changed since, they are refused.
 - Cash floats were removed at the owner's request (migration 9 drops `cash_floats`, `float_topups`,
   `vouchers.float_id` and the balance triggers). Don't reintroduce them.
 - Dashboard (`/dashboard`, accounts+admin; owner chose this layout from mockups, Jan 2027): "to approve" line, one date

@@ -25,6 +25,8 @@ export type VoucherInput = {
   chequeBank: string;
   upiReference: string;
   staffNote: string;
+  /** `updated_at` of the submitted voucher the form was loaded from; a save over a newer version is refused. */
+  updatedAt?: string;
 };
 
 const NIL = "00000000-0000-0000-0000-000000000000";
@@ -39,7 +41,7 @@ export const cleanText = (s: string | undefined, max = 200) => {
  */
 export async function validateVoucherFields(
   supabase: Supabase,
-  input: Omit<VoucherInput, "id" | "departmentId" | "staffNote" | "suspenseId" | "vendorId"> & { vendorId?: string },
+  input: Omit<VoucherInput, "id" | "departmentId" | "staffNote" | "suspenseId" | "vendorId" | "updatedAt"> & { vendorId?: string },
 ): Promise<{ ok: true; fields: Record<string, unknown> } | { ok: false; message: string }> {
   if (!isVoucherType(input.type)) return { ok: false, message: "Pick a voucher type." };
   if (!isIsoDate(input.voucherDate)) return { ok: false, message: "Enter a valid date." };
