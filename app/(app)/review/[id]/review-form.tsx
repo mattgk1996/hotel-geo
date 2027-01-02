@@ -6,7 +6,7 @@ import { FormMessage } from "@/components/pin-input";
 import type { HeadOption, VendorOption } from "@/components/voucher-form";
 import { fieldClass, labelClass } from "@/lib/ui";
 import {
-  CAPTURE_TYPES, PAYMENT_MODES, PAYMENT_MODE_LABELS, VOUCHER_TYPE_LABELS, headDirectionFor, headRequired, parseAmount,
+  CAPTURE_TYPES, PAYMENT_MODES, PAYMENT_MODE_LABELS, SALARY_ADVANCE_HEAD, VOUCHER_TYPE_LABELS, headDirectionFor, headRequired, parseAmount,
   type VoucherType,
 } from "@/lib/vouchers";
 import { reviewVoucher, voidVoucher, type Decision, type ReviewInput } from "../actions";
@@ -38,12 +38,12 @@ export function ReviewForm({
   const set = (k: keyof Fields) => (e: { target: { value: string } }) => setF((s) => ({ ...s, [k]: e.target.value }));
 
   const type = f.type as VoucherType;
-  const advance = initial.type === "staff_advance";
   const direction = headDirectionFor(type);
   const fitting = heads.filter((h) => h.direction === direction);
   const groups = [...new Set(fitting.map((h) => h.group_name))];
   const amount = parseAmount(f.amount) ?? 0;
   const head = heads.find((h) => h.id === f.headId);
+  const advance = type !== "suspense_voucher" && head?.code === SALARY_ADVANCE_HEAD;
   const reviewable = status === "submitted" || status === "queried";
 
   // Warnings (never block): Misc over ₹2,000, taxes don't add up.
@@ -59,9 +59,7 @@ export function ReviewForm({
     start(async () => {
       const r = await reviewVoucher({ ...f, id }, decision);
       setResult(r);
-      // An approved advance stays open: paying it is the next step.
-      if (r.ok && advance && decision === "approve") router.refresh();
-      else if (r.ok && decision !== "save") router.push(nextId ? `/review/${nextId}` : "/review");
+      if (r.ok && decision !== "save") router.push(nextId ? `/review/${nextId}` : "/review");
       else if (r.ok) router.refresh();
     });
   }
@@ -110,17 +108,23 @@ export function ReviewForm({
       <div className="grid grid-cols-2 gap-3">
         <label className="flex flex-col gap-1">
           <span className={labelClass}>Type</span>
-          <select value={f.type} onChange={set("type")} disabled={!reviewable || linked || advance} className={fieldClass}>
-            {[...new Set<VoucherType>([...CAPTURE_TYPES.filter((t) => t !== "staff_advance"), initial.type as VoucherType])].map((t) => (
+          <select value={f.type} onChange={set("type")} disabled={!reviewable || linked} className={fieldClass}>
+            {[...new Set<VoucherType>([...CAPTURE_TYPES, initial.type as VoucherType])].map((t) => (
               <option key={t} value={t}>{VOUCHER_TYPE_LABELS[t]}</option>
             ))}
           </select>
         </label>
-        {input("voucherDate", !advance ? "Date" : reviewable ? "Request date" : "Date (paid date once paid)", { type: "date" })}
+        {input("voucherDate", "Date", { type: "date" })}
         {input("amount", "Total amount (₹)", { inputMode: "decimal", className: `${fieldClass} text-lg tabular-nums` })}
         {headRequired(type) && <label className="flex flex-col gap-1">
           <span className={labelClass}>Head</span>
-          <select value={f.headId} onChange={set("headId")} disabled={!reviewable} className={fieldClass}>
+          <select
+            value={f.headId}
+            onChange={(e) => {
+              const next = heads.find((h) => h.id === e.target.value);
+              // Under Salary advance the name is a staff member, so it isn't linked to a vendor.
+              setF((s) => ({ ...s, headId: next?.id ?? "", vendorId: next?.code === SALARY_ADVANCE_HEAD ? "" : s.vendorId }));
+            }} disabled={!reviewable} className={fieldClass}>
             <option value="">— Pick —</option>
             {groups.map((g) => (
               <optgroup key={g} label={g}>
@@ -147,17 +151,17 @@ export function ReviewForm({
           </label>
         )}
         {input("vendorName", advance ? "Staff name" : direction === "in" ? "Received from" : type === "suspense_voucher" ? "Paid to" : "Vendor name on bill")}
-        {!advance && input("vendorGstin", "Vendor GSTIN", { autoCapitalize: "characters", maxLength: 15 })}
-        {!advance && input("invoiceNumber", "Invoice no.")}
-        {!advance && <label className="flex flex-col gap-1">
+        {input("vendorGstin", "Vendor GSTIN", { autoCapitalize: "characters", maxLength: 15 })}
+        {input("invoiceNumber", "Invoice no.")}
+        <label className="flex flex-col gap-1">
           <span className={labelClass}>Payment mode</span>
           <select value={f.paymentMode} onChange={set("paymentMode")} disabled={!reviewable} className={fieldClass}>
             <option value="">—</option>
             {PAYMENT_MODES.map((m) => <option key={m} value={m}>{PAYMENT_MODE_LABELS[m]}</option>)}
           </select>
-        </label>}
-        {!advance && f.paymentMode === "upi" && input("upiReference", "UPI reference")}
-        {!advance && f.paymentMode === "cheque" && (
+        </label>
+        {f.paymentMode === "upi" && input("upiReference", "UPI reference")}
+        {f.paymentMode === "cheque" && (
           <>
             {input("chequeNumber", "Cheque no.")}
             {input("chequeDate", "Cheque date", { type: "date" })}
@@ -166,7 +170,7 @@ export function ReviewForm({
         )}
       </div>
 
-      {!advance && <details className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800" open={!!initial.taxableValue}>
+      <details className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800" open={!!initial.taxableValue}>
         <summary className="cursor-pointer text-sm font-medium">GST breakup</summary>
         <div className="mt-3 grid grid-cols-2 gap-3">
           {input("taxableValue", "Taxable value", { inputMode: "decimal" })}
@@ -174,7 +178,7 @@ export function ReviewForm({
           {input("sgst", "SGST", { inputMode: "decimal" })}
           {input("igst", "IGST", { inputMode: "decimal" })}
         </div>
-      </details>}
+      </details>
 
       {reviewable && (
         <label className="flex flex-col gap-1">

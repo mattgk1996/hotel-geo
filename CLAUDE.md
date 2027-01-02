@@ -4,7 +4,7 @@ Spec: `docs/stage-a-spec.md` (Stage A). Build order is spec §11; **milestones 1
 Next.js-specific agent rules: @AGENTS.md (this is Next.js 16 with Cache Components — read
 `node_modules/next/dist/docs/` before using unfamiliar APIs).
 
-## Status & next steps (updated 2026-12-30 — keep this current)
+## Status & next steps (updated 2027-01-02 — keep this current)
 - **Done:** hosted DB is current through migration 11 (11 applied and verified through the connector on 30 Dec;
   earlier ones pasted in the SQL Editor). Run new migrations there *before* pushing code that needs them. Admin renamed Matthew, PIN reset. Purchase → approve → dashboard tested OK.
 - Supabase Free pauses after ~7 days idle (it did once; logins then fail). Owner uses it daily, so
@@ -123,8 +123,8 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
 - Shared form bits: `components/action-form.tsx` (useActionState wrapper), `lib/form.ts`, `lib/ui.ts`.
 
 ## Voucher types (owner update, Nov 2026)
-- **Expense management only** (owner, Dec 2026): new vouchers are **Purchase voucher (`purchase_bill`)**,
-  **Suspense voucher (`suspense_voucher`)** or **Salary advance (`staff_advance`)** — `CAPTURE_TYPES` in `lib/vouchers.ts`. No sales or income:
+- **Expense management only** (owner, Dec 2026): new vouchers are **Purchase voucher (`purchase_bill`)** or
+  **Suspense voucher (`suspense_voucher`)** — `CAPTURE_TYPES` in `lib/vouchers.ts`. No sales or income:
   income heads are hidden from forms and the heads master. Other enum values are legacy only.
 - Purchase vouchers pick the vendor from the vendor master (or "Not in list" free text); the vendor's
   default head pre-fills the head.
@@ -132,12 +132,11 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
   pointing back (`/vouchers/new?suspense=<id>`, `lib/suspense.ts`, `components/suspense-panel.tsx`). A new
   purchase can also be tagged from the New voucher form ("Against a suspense voucher", `openSuspenses`:
   submitted/approved with money left; FO sees only their own).
-- **Salary advance** (migration 11): request (staff name in `vendor_name_raw`, `request_date`, letter photo; no payment
-  mode, head auto = `STF-ADV`) → normal approval → accounts/admin **mark paid** with a photo of the signed voucher
-  (`AdvancePanel`, `payAdvance`; photo pages 5–8, letter is 1–4). Paying sets `advance_paid_on/by` and moves
-  `voucher_date` to the paid date. It counts as expense and cash outflow only once paid (`PAID_ONLY`). Trigger
-  `guard_advance_payment` enforces this. Type can't change to/from advance after saving.
-- Type colours: purchase = indigo, suspense = pink, salary advance = orange (`components/voucher-type.tsx`: chip, row edge, form button).
+- **Salary advance** = an ordinary purchase voucher under the head **Salary advance** (`STF-ADV`, `SALARY_ADVANCE_HEAD`):
+  the form asks for the staff name (kept in `vendor_name_raw`) instead of a vendor. The owner dropped the separate
+  request → approval → pay flow on 2 Jan 2027; don't re-add. Migration 11's columns, 1–8 page limit and
+  `guard_advance_payment` trigger stay in the DB unused; `staff_advance` is a legacy type again.
+- Type colours: purchase = indigo, suspense = pink (`components/voucher-type.tsx`: chip, row edge, form button).
   Kept distinct from the status chip colours.
 - **Closing a suspense voucher** (migration 10): accounts/admin, once approved and no linked purchase is in
   draft/review → `closeSuspense` sets `suspense_returned` (= amount − approved bills, ≥ 0),

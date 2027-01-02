@@ -6,8 +6,7 @@ import { UUID_RE } from "@/lib/form";
 import { isValidGstin } from "@/lib/gstin";
 import { cleanText, validateVoucherFields, type VoucherInput } from "@/lib/voucher-fields";
 import { suspenseSummary } from "@/lib/suspense";
-import { storePage } from "@/lib/store-page";
-import { MAX_PAGES, headRequired, isIsoDate, isPaymentMode, isVoucherType, istToday, parseAmount } from "@/lib/vouchers";
+import { headRequired, isVoucherType, parseAmount } from "@/lib/vouchers";
 
 export type ReviewInput = Omit<VoucherInput, "departmentId" | "staffNote" | "suspenseId"> & {
   id: string;
@@ -55,9 +54,6 @@ export async function reviewVoucher(input: ReviewInput, decision: Decision): Pro
   if (decision === "query" && !note) return { ok: false, message: "Write what you need from the staff member." };
   if (decision === "reject" && !note) return { ok: false, message: "Write the reason for rejecting." };
 
-  if (input.type !== v.type && [input.type, v.type].includes("staff_advance")) {
-    return { ok: false, message: "A salary advance can't be changed to or from another type." };
-  }
   if (v.suspense_id && input.type !== "purchase_bill") {
     return { ok: false, message: "A voucher settling a suspense voucher must stay a purchase voucher." };
   }
@@ -65,9 +61,6 @@ export async function reviewVoucher(input: ReviewInput, decision: Decision): Pro
   if (!checked.ok) return checked;
   if (decision === "approve" && !(Number(checked.fields.total_amount) > 0)) {
     return { ok: false, message: "Amount must be more than zero to approve." };
-  }
-  if (decision === "approve" && input.type === "staff_advance" && !checked.fields.vendor_name_raw) {
-    return { ok: false, message: "Enter the staff member's name to approve." };
   }
   if (decision === "approve" && !checked.fields.head_id && isVoucherType(input.type) && headRequired(input.type)) {
     return { ok: false, message: "Pick a head to approve." };
@@ -88,7 +81,7 @@ export async function reviewVoucher(input: ReviewInput, decision: Decision): Pro
   // Vendor picked from the master list; otherwise link one whose GSTIN or exact name matches.
   let vendorId = (checked.fields.vendor_id as string | null | undefined) ?? null;
   const vendorName = (checked.fields.vendor_name_raw as string | null) ?? "";
-  if (input.type !== "staff_advance" && !vendorId && (vendorName || gstin)) {
+  if (!vendorId && (vendorName || gstin)) {
     const { data: vendors } = await supabase.from("vendors").select("id, name, gstin").eq("active", true);
     const match = (vendors ?? []).find(
       (x) => (gstin && x.gstin === gstin) || (vendorName && x.name.toLowerCase() === vendorName.toLowerCase()),
@@ -170,66 +163,4 @@ export async function closeSuspense(id: string, note: string): Promise<ReviewRes
   if (error) return { ok: false, message: `Couldn't close: ${error.message}` };
   if (!data?.length) return { ok: false, message: "This suspense voucher is already closed." };
   return { ok: true, message: "Closed." };
-}
-
-/** An approved salary advance that hasn't been paid yet. */
-async function unpaidAdvance(supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>, id: string) {
-  if (!UUID_RE.test(id)) return null;
-  const { data } = await supabase.from("vouchers").select("id, request_date")
-    .eq("id", id).eq("type", "staff_advance").eq("status", "approved").is("advance_paid_on", null).maybeSingle();
-  return data as { id: string; request_date: string | null } | null;
-}
-
-/** Accounts/admin: one photo of the signed payment voucher (pages 5–8) for an approved advance. */
-export async function uploadAdvancePage(formData: FormData): Promise<ReviewResult> {
-  await requireRole("accounts", "admin");
-  const supabase = await createSupabaseServerClient();
-  const pageNo = Number(formData.get("pageNo"));
-  if (!Number.isInteger(pageNo) || pageNo <= MAX_PAGES || pageNo > 2 * MAX_PAGES) return { ok: false, message: "Too many pages." };
-  const v = await unpaidAdvance(supabase, String(formData.get("voucherId") ?? ""));
-  if (!v) return { ok: false, message: "This advance isn't waiting for payment." };
-  const r = await storePage(supabase, v.id, pageNo, formData);
-  return r.ok ? { ok: true, message: "Uploaded." } : r;
-}
-
-/**
- * Accounts/admin: marks an approved advance paid. voucher_date moves to the paid date, so the dashboard and
- * export count it on the day the money left; request_date keeps the original date.
- */
-export async function payAdvance(input: {
-  id: string; paidOn: string; paymentMode: string; upiReference: string; chequeNumber: string; chequeDate: string; chequeBank: string;
-}): Promise<ReviewResult> {
-  const me = await requireRole("accounts", "admin");
-  const supabase = await createSupabaseServerClient();
-  const v = await unpaidAdvance(supabase, input.id);
-  if (!v) return { ok: false, message: "This advance isn't waiting for payment." };
-  if (!isIsoDate(input.paidOn)) return { ok: false, message: "Enter the date it was paid." };
-  if (input.paidOn > istToday()) return { ok: false, message: "The paid date can't be in the future." };
-  if (v.request_date && input.paidOn < v.request_date) return { ok: false, message: "The paid date can't be before the request date." };
-  if (!isPaymentMode(input.paymentMode) || input.paymentMode === "vendor_credit") return { ok: false, message: "Pick a payment mode." };
-  if (input.chequeDate && !isIsoDate(input.chequeDate)) return { ok: false, message: "Enter a valid cheque date." };
-
-  const { count } = await supabase.from("voucher_images").select("id", { count: "exact", head: true })
-    .eq("voucher_id", v.id).gt("page_no", MAX_PAGES);
-  if (!count) return { ok: false, message: "Add a photo of the signed voucher first." };
-
-  const cheque = input.paymentMode === "cheque";
-  const { data, error } = await supabase
-    .from("vouchers")
-    .update({
-      voucher_date: input.paidOn,
-      advance_paid_on: input.paidOn,
-      advance_paid_by: me.id,
-      payment_mode: input.paymentMode,
-      upi_reference: input.paymentMode === "upi" ? cleanText(input.upiReference, 60) : null,
-      cheque_number: cheque ? cleanText(input.chequeNumber, 30) : null,
-      cheque_date: cheque && input.chequeDate ? input.chequeDate : null,
-      cheque_bank: cheque ? cleanText(input.chequeBank, 80) : null,
-    })
-    .eq("id", v.id)
-    .is("advance_paid_on", null)
-    .select("id");
-  if (error) return { ok: false, message: `Couldn't save the payment: ${error.message}` };
-  if (!data?.length) return { ok: false, message: "This advance is already paid." };
-  return { ok: true, message: "Paid." };
 }

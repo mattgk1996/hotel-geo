@@ -9,6 +9,7 @@ import {
   MAX_PAGES,
   PAYMENT_MODES,
   PAYMENT_MODE_LABELS,
+  SALARY_ADVANCE_HEAD,
   EXPENSE_TYPES,
   VOUCHER_TYPE_LABELS,
   headDirectionFor,
@@ -91,9 +92,6 @@ export function VoucherForm({
   }, [initial, voucherId]);
 
   const type = f.type as VoucherType;
-  const advance = type === "staff_advance";
-  // Once saved, a salary advance can't become another type (or the reverse).
-  const typeChoices = EXPENSE_TYPES.filter((t) => !id || (t === "staff_advance") === advance);
   const direction = headDirectionFor(type);
   const fittingHeads = heads.filter((h) => h.direction === direction);
   const groups = [...new Set(fittingHeads.map((h) => h.group_name))];
@@ -112,21 +110,27 @@ export function VoucherForm({
       amount: s && !prev.amount ? String(Math.round((s.amount - s.settled) * 100) / 100) : prev.amount,
     }));
   }
+  const isAdvanceHead = (headId: string) => heads.find((h) => h.id === headId)?.code === SALARY_ADVANCE_HEAD;
+  const advance = type !== "suspense_voucher" && isAdvanceHead(f.headId);
+
+  function chooseHead(headId: string) {
+    // A staff name and a vendor don't carry over to each other.
+    const swap = isAdvanceHead(headId) !== isAdvanceHead(f.headId);
+    if (swap) setOtherVendor(false);
+    setF((s) => ({ ...s, headId, ...(swap ? { vendorId: "", vendorName: "", invoiceNumber: "" } : {}) }));
+  }
   const pickVendor = !advance && type !== "suspense_voucher" && direction === "out";
 
   function changeType(next: VoucherType) {
-    const nameChanges = next !== type && (next === "staff_advance" || advance); // staff name ≠ vendor name
-    if (nameChanges) setOtherVendor(false);
     setF((s) => {
       const keepHead = headRequired(next) && heads.find((h) => h.id === s.headId)?.direction === headDirectionFor(next);
-      const keepVendor = !nameChanges && next !== "suspense_voucher" && headDirectionFor(next) === "out";
+      const keepVendor = next !== "suspense_voucher" && headDirectionFor(next) === "out";
       return {
         ...s,
         type: next,
         suspenseId: next === "purchase_bill" ? s.suspenseId : undefined,
         headId: keepHead ? s.headId : "",
         vendorId: keepVendor ? s.vendorId : "",
-        vendorName: nameChanges ? "" : s.vendorName,
       };
     });
   }
@@ -187,7 +191,7 @@ export function VoucherForm({
   async function save(submit: boolean) {
     setError(null);
     if (submit && photoRequired(type) && totalPages === 0) {
-      setError(advance ? "Add a photo of the request letter first." : "Take a photo of the voucher first.");
+      setError("Take a photo of the voucher first.");
       return;
     }
     if (submit && advance && !f.vendorName.trim()) {
@@ -230,7 +234,7 @@ export function VoucherForm({
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Type */}
+      {/* Type: Purchase or Suspense */}
       {suspense && (
         <p className="rounded-xl bg-sky-50 p-3 text-sm text-sky-900 dark:bg-sky-950 dark:text-sky-200">
           Settling suspense voucher <span className="font-semibold">{suspense.voucherNo}</span> ·{" "}
@@ -241,12 +245,12 @@ export function VoucherForm({
       {!linked && (
         <fieldset className="flex flex-col gap-2">
           <legend className={label}>Voucher</legend>
-          <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {typeChoices.map((t) => (
+          <div className="mt-1 grid grid-cols-2 gap-2">
+            {EXPENSE_TYPES.map((t) => (
               <button key={t} type="button" onClick={() => changeType(t)} className={t === type ? `rounded-xl border px-3 py-2.5 text-left text-sm ${typePicked(t)}` : chip(false, "text-sm")}>
                 {VOUCHER_TYPE_LABELS[t]}
                 <span className="block text-xs font-normal text-zinc-500">
-                  {t === "purchase_bill" ? "Bill from a vendor" : t === "staff_advance" ? "Request first; paid after approval" : "Cash given out; bills come later"}
+                  {t === "purchase_bill" ? "Bill from a vendor" : "Cash given out; bills come later"}
                 </span>
               </button>
             ))}
@@ -277,7 +281,7 @@ export function VoucherForm({
       {/* Photos */}
       <section>
         <p className={label}>
-          {advance ? "Request letter" : "Photos"} ({totalPages}/{MAX_PAGES}){!photoRequired(type) && " — optional"}
+          Photos ({totalPages}/{MAX_PAGES}){!photoRequired(type) && " — optional"}
         </p>
         {totalPages > 0 && (
           <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -335,12 +339,12 @@ export function VoucherForm({
           <input inputMode="decimal" value={f.amount} onChange={set("amount")} placeholder="0.00" className={`${field} text-lg tabular-nums`} />
         </label>
         <label className="flex flex-col gap-1">
-          <span className={label}>{advance ? "Request date" : "Date"}</span>
+          <span className={label}>Date</span>
           <input type="date" value={f.voucherDate} onChange={set("voucherDate")} className={field} />
         </label>
         {headRequired(type) && <label className="flex flex-col gap-1 sm:col-span-2">
           <span className={label}>{direction === "in" ? "Income head" : "Expense head"}</span>
-          <select value={f.headId} onChange={set("headId")} className={field}>
+          <select value={f.headId} onChange={(e) => chooseHead(e.target.value)} className={field}>
             <option value="">— Pick a head —</option>
             {groups.map((g) => (
               <optgroup key={g} label={g}>
@@ -369,13 +373,13 @@ export function VoucherForm({
             <input value={f.vendorName} onChange={set("vendorName")} className={field} />
           </label>
         )}
-        {(type === "purchase_bill" || type === "vendor_payment") && (
+        {!advance && (type === "purchase_bill" || type === "vendor_payment") && (
           <label className="flex flex-col gap-1">
             <span className={label}>Invoice / bill number</span>
             <input value={f.invoiceNumber} onChange={set("invoiceNumber")} className={field} />
           </label>
         )}
-        {!advance && <label className="flex flex-col gap-1">
+        <label className="flex flex-col gap-1">
           <span className={label}>Payment mode</span>
           <select value={f.paymentMode} onChange={set("paymentMode")} className={field}>
             <option value="">—</option>
@@ -383,14 +387,14 @@ export function VoucherForm({
               <option key={m} value={m}>{PAYMENT_MODE_LABELS[m]}</option>
             ))}
           </select>
-        </label>}
-        {!advance && f.paymentMode === "upi" && (
+        </label>
+        {f.paymentMode === "upi" && (
           <label className="flex flex-col gap-1">
             <span className={label}>UPI reference</span>
             <input value={f.upiReference} onChange={set("upiReference")} className={field} />
           </label>
         )}
-        {!advance && f.paymentMode === "cheque" && (
+        {f.paymentMode === "cheque" && (
           <>
             <label className="flex flex-col gap-1">
               <span className={label}>Cheque number</span>
@@ -437,7 +441,7 @@ export function VoucherForm({
           onClick={() => save(true)}
           className={`h-14 rounded-xl bg-emerald-700 font-semibold text-white disabled:opacity-50 ${queried ? "col-span-2" : ""}`}
         >
-          {queried ? "Resubmit" : advance ? "Submit request" : "Submit"}
+          {queried ? "Resubmit" : "Submit"}
         </button>
       </div>
     </div>

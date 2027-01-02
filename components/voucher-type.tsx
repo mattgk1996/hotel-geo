@@ -1,6 +1,6 @@
 import { VOUCHER_TYPE_LABELS, type VoucherType } from "@/lib/vouchers";
 
-/** One colour per voucher type everywhere: purchase = indigo, suspense = pink, salary advance = orange. None is a status colour. */
+/** One colour per voucher type everywhere: purchase = indigo, suspense = pink. Neither is a status colour. */
 const STYLES: Record<string, { chip: string; edge: string; picked: string }> = {
   purchase_bill: {
     chip: "bg-indigo-600 text-white dark:bg-indigo-500",
@@ -11,11 +11,6 @@ const STYLES: Record<string, { chip: string; edge: string; picked: string }> = {
     chip: "bg-pink-700 text-white dark:bg-pink-600",
     edge: "border-l-pink-600 dark:border-l-pink-400",
     picked: "border-pink-600 bg-pink-50 font-semibold text-pink-900 dark:border-pink-400 dark:bg-pink-950 dark:text-pink-100",
-  },
-  staff_advance: {
-    chip: "bg-orange-700 text-white dark:bg-orange-600",
-    edge: "border-l-orange-600 dark:border-l-orange-400",
-    picked: "border-orange-600 bg-orange-50 font-semibold text-orange-900 dark:border-orange-400 dark:bg-orange-950 dark:text-orange-100",
   },
 };
 const LEGACY = { chip: "bg-zinc-600 text-white", edge: "border-l-zinc-400", picked: "border-zinc-500 font-semibold" };

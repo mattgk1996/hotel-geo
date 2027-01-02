@@ -1,16 +1,18 @@
 "use server";
 
 import { canReview } from "@/lib/auth/roles";
+import { createHash } from "node:crypto";
 import { requireStaff, type CurrentStaff } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { MAX_PAGES, headRequired, isCaptureType, isVoucherType, photoRequired } from "@/lib/vouchers";
-import { storePage } from "@/lib/store-page";
+import { MAX_PAGES, SALARY_ADVANCE_HEAD, headRequired, isCaptureType, isVoucherType, photoRequired } from "@/lib/vouchers";
 import { cleanText, validateVoucherFields, type VoucherInput } from "@/lib/voucher-fields";
 
 export type { VoucherInput };
 
 export type ActionResult = { ok: true; id: string } | { ok: false; message: string };
 
+const BUCKET = "voucher-images";
+const MAX_UPLOAD_BYTES = 1_500_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Supabase = Awaited<ReturnType<typeof createSupabaseServerClient>>;
@@ -36,9 +38,6 @@ export async function saveVoucher(input: VoucherInput): Promise<ActionResult> {
     const existing = await editableVoucher(supabase, staff, input.id);
     if (!existing) return { ok: false, message: "This voucher can no longer be edited." };
     if (input.type !== existing.type && !isCaptureType(input.type)) return { ok: false, message: "Pick a voucher type." };
-    if (input.type !== existing.type && [input.type, existing.type].includes("staff_advance")) {
-      return { ok: false, message: "A salary advance can't be changed to or from another type. Start a new voucher." };
-    }
     if (existing.suspense_id && input.type !== "purchase_bill") {
       return { ok: false, message: "A voucher settling a suspense voucher must stay a purchase voucher." };
     }
@@ -106,11 +105,42 @@ export async function uploadVoucherPage(formData: FormData): Promise<ActionResul
 
   const voucherId = String(formData.get("voucherId") ?? "");
   const pageNo = Number(formData.get("pageNo"));
+  const file = formData.get("file");
+  const width = Number(formData.get("width")) || null;
+  const height = Number(formData.get("height")) || null;
+
   if (!Number.isInteger(pageNo) || pageNo < 1 || pageNo > MAX_PAGES) return { ok: false, message: "Too many pages." };
+  if (!(file instanceof File) || file.type !== "image/jpeg") return { ok: false, message: "Photo must be a JPEG." };
+  if (file.size > MAX_UPLOAD_BYTES) return { ok: false, message: "Photo is too large." };
 
   const voucher = await editableVoucher(supabase, staff, voucherId);
   if (!voucher) return { ok: false, message: "This voucher can no longer be edited." };
-  return storePage(supabase, voucher.id, pageNo, formData);
+
+  const { data: taken } = await supabase
+    .from("voucher_images")
+    .select("id")
+    .eq("voucher_id", voucher.id)
+    .eq("page_no", pageNo)
+    .maybeSingle();
+  if (taken) return { ok: true, id: voucher.id }; // already uploaded (retry after a dropped response)
+
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const path = `${voucher.id}/p${pageNo}-${sha256.slice(0, 12)}.jpg`;
+
+  const { error: upErr } = await supabase.storage
+    .from(BUCKET)
+    .upload(path, bytes, { contentType: "image/jpeg", upsert: false });
+  // "already exists" = an earlier attempt stored the file but didn't record it; carry on.
+  if (upErr && !/exists|duplicate/i.test(upErr.message)) {
+    return { ok: false, message: `Upload failed: ${upErr.message}` };
+  }
+
+  const { error } = await supabase
+    .from("voucher_images")
+    .insert({ voucher_id: voucher.id, storage_path: path, sha256, width, height, page_no: pageNo });
+  if (error) return { ok: false, message: `Couldn't record the photo: ${error.message}` };
+  return { ok: true, id: voucher.id };
 }
 
 /** Sends a draft (or answered query) to Accounts after checking it is complete. */
@@ -123,19 +153,23 @@ export async function submitVoucher(id: string): Promise<ActionResult> {
 
   const { data: v } = await supabase
     .from("vouchers")
-    .select("type, total_amount, head_id, vendor_name_raw, voucher_images(count)")
+    .select("type, total_amount, head_id, vendor_name_raw, expense_heads(code), voucher_images(count)")
     .eq("id", voucher.id)
     .single();
   if (!v) return { ok: false, message: "Voucher not found." };
 
   const pages = (v.voucher_images as unknown as { count: number }[])[0]?.count ?? 0;
   if (isVoucherType(v.type) && photoRequired(v.type) && pages === 0) {
-    return { ok: false, message: v.type === "staff_advance" ? "Add a photo of the request letter before submitting." : "Add at least one photo before submitting." };
+    return { ok: false, message: "Add at least one photo before submitting." };
   }
   if (!(Number(v.total_amount) > 0)) return { ok: false, message: "Enter the amount before submitting." };
-  if (v.type === "staff_advance" && !v.vendor_name_raw) return { ok: false, message: "Enter the staff member's name before submitting." };
   if (!v.head_id && isVoucherType(v.type) && headRequired(v.type)) {
     return { ok: false, message: "Pick an expense head before submitting." };
+  }
+
+  const headCode = (v.expense_heads as unknown as { code: string } | null)?.code;
+  if (headCode === SALARY_ADVANCE_HEAD && !v.vendor_name_raw) {
+    return { ok: false, message: "Enter the staff member's name before submitting." };
   }
 
   const { error } = await supabase.from("vouchers").update({ status: "submitted" }).eq("id", voucher.id);

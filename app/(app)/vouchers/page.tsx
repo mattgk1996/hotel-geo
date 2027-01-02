@@ -37,7 +37,6 @@ export default async function VouchersPage(props: PageProps<"/vouchers">) {
   if (to) query = query.lte("voucher_date", to);
   if (status) query = query.eq("status", status);
   if (type) query = query.eq("type", type);
-  if (type === "staff_advance" && one("due")) query = query.is("advance_paid_on", null); // approved, not yet paid
   if (head) query = query.eq("head_id", head);
   if (dept) query = query.eq("department_id", dept);
 

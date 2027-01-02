@@ -2,14 +2,14 @@ import Link from "next/link";
 import { requireRole } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { formatINR } from "@/lib/money";
-import { PAID_ONLY, RANGES, SPEND_TYPES, hoursSince, pctChange, previousRange, resolveRange, sum, suspenseTopUps, type DateRange, type RangeKey } from "@/lib/dashboard";
+import { RANGES, SPEND_TYPES, hoursSince, pctChange, previousRange, resolveRange, sum, suspenseTopUps, type DateRange, type RangeKey } from "@/lib/dashboard";
 import { PAYMENT_MODE_LABELS, istToday, type PaymentMode } from "@/lib/vouchers";
 import { cardClass, fieldClass } from "@/lib/ui";
 import { LiveRefresh } from "@/components/live-refresh";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 
 type Row = {
-  id: string; type: string; voucher_no: string; voucher_date: string; total_amount: string; payment_mode: PaymentMode | null;
+  id: string; voucher_no: string; voucher_date: string; total_amount: string; payment_mode: PaymentMode | null;
   vendor_name_raw: string | null; suspense_id: string | null; vendors: { name: string } | null;
   expense_heads: { name: string; group_name: string } | null; departments: { name: string } | null;
 };
@@ -23,7 +23,7 @@ const FLAG_LABELS: Record<string, string> = { duplicate_suspect: "Possible dupli
 /** The ways to break spend down; `group` (heads only) adds subtotal rows. */
 const VIEWS = {
   head: { label: "Head", key: (r: Row) => r.expense_heads?.name ?? "No head", group: (r: Row) => r.expense_heads?.group_name ?? "Other" },
-  vendor: { label: "Vendor", key: (r: Row) => r.type === "staff_advance" ? `${r.vendor_name_raw ?? "Unknown"} (staff advance)` : r.vendors?.name ?? r.vendor_name_raw ?? "Unknown", group: null },
+  vendor: { label: "Vendor", key: (r: Row) => r.vendors?.name ?? r.vendor_name_raw ?? "Unknown", group: null },
   department: { label: "Department", key: (r: Row) => r.departments?.name ?? "No department", group: null },
   mode: { label: "Payment mode", key: (r: Row) => (r.payment_mode ? PAYMENT_MODE_LABELS[r.payment_mode] : "Not set"), group: null },
 } as const;
@@ -51,10 +51,10 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
   const supabase = await createSupabaseServerClient();
   const { data: misc } = await supabase.from("expense_heads").select("id").eq("code", "MISC").maybeSingle();
 
-  const [rows, suspenseRows, pendingQ, flaggedQ, miscQ, toPayQ] = await Promise.all([
+  const [rows, suspenseRows, pendingQ, flaggedQ, miscQ] = await Promise.all([
     fetchAll<Row>((a, b) => supabase.from("vouchers")
-      .select("id, type, voucher_no, voucher_date, total_amount, payment_mode, vendor_name_raw, suspense_id, vendors(name), expense_heads(name, group_name), departments(name)")
-      .eq("status", "approved").in("type", SPEND_TYPES).or(PAID_ONLY).gte("voucher_date", prev.from < range.from ? prev.from : range.from).lte("voucher_date", range.to)
+      .select("id, voucher_no, voucher_date, total_amount, payment_mode, vendor_name_raw, suspense_id, vendors(name), expense_heads(name, group_name), departments(name)")
+      .eq("status", "approved").in("type", SPEND_TYPES).gte("voucher_date", prev.from < range.from ? prev.from : range.from).lte("voucher_date", range.to)
       .order("id").range(a, b).overrideTypes<Row[], { merge: false }>()),
     // Approved suspense vouchers and the approved purchases settling them (all time).
     fetchAll<{ id: string; type: string; voucher_date: string; total_amount: string; suspense_id: string | null;
@@ -71,7 +71,6 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
           .eq("head_id", misc.id).gt("total_amount", 2000).in("status", ["submitted", "approved", "queried"])
           .order("created_at", { ascending: false }).limit(20).overrideTypes<Flagged[], { merge: false }>()
       : Promise.resolve({ data: [] as Flagged[] }),
-    supabase.from("vouchers").select("total_amount").eq("type", "staff_advance").eq("status", "approved").is("advance_paid_on", null).limit(1000),
   ]);
 
   const cur = rows.filter((r) => r.voucher_date >= range.from && r.voucher_date <= range.to);
@@ -81,7 +80,6 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
   const pct = pctChange(total, totalPrev);
 
   const pending = pendingQ.data ?? [];
-  const toPay = toPayQ.data ?? [];
   // Open suspense (all time): each unclosed suspense voucher's cash not yet covered by approved bills.
   const billed = new Map<string, number>();
   for (const r of suspenseRows) if (r.suspense_id) billed.set(r.suspense_id, (billed.get(r.suspense_id) ?? 0) + amount(r));
@@ -90,8 +88,7 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
   // Cash outflow counts cash when it leaves: purchases paid directly, plus suspense cash handed out in the
   // range. Purchases settling a suspense voucher were paid from that cash, so only the part of a bill
   // above the cash given counts, on the bill's date.
-  const advances = sum(cur.filter((r) => r.type === "staff_advance"), amount);
-  const direct = sum(cur.filter((r) => !r.suspense_id && r.type !== "staff_advance"), amount);
+  const direct = sum(cur.filter((r) => !r.suspense_id), amount);
   const inRange = (d: string) => d >= range.from && d <= range.to;
   const suspenseGivenInRange = sum(suspenseVouchers.filter((r) => inRange(r.voucher_date)), amount);
   const topUpsInRange = sum(suspenseTopUps(suspenseRows).filter((t) => inRange(t.date)), (t) => t.amount);
@@ -146,12 +143,11 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
             Cash outflow
             <span className="block text-xs">
               {formatINR(direct)} paid directly + {formatINR(suspenseGivenInRange)} suspense given
-              {advances > 0 && <> + {formatINR(advances)} salary advances</>}
               {topUpsInRange > 0 && <> + {formatINR(topUpsInRange)} paid over suspense</>}
               {returnedInRange > 0 && <> − {formatINR(returnedInRange)} returned</>}
             </span>
           </span>
-          <span className="text-2xl font-semibold tabular-nums">{formatINR(direct + advances + suspenseGivenInRange + topUpsInRange - returnedInRange)}</span>
+          <span className="text-2xl font-semibold tabular-nums">{formatINR(direct + suspenseGivenInRange + topUpsInRange - returnedInRange)}</span>
         </div>
         <p className="mt-2 text-sm text-emerald-100">
           Expense {pct === null ? `— nothing spent ${prev.label}` : `${pct >= 0 ? "▲" : "▼"} ${Math.abs(pct)}% vs ${prev.label}`} ({formatINR(totalPrev)}, {span(prev.from, prev.to)})
@@ -162,11 +158,6 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
               ? <><span className="font-semibold">{pending.length}</span> to approve · {formatINR(sum(pending, amount))} · oldest {age(hoursSince(pending[0].created_at))} →</>
               : "Nothing to approve ✓"}
           </Link>
-          {toPay.length > 0 && (
-            <Link href="/vouchers?type=staff_advance&status=approved&due=1" className="rounded-full bg-white/15 px-3 py-1 hover:bg-white/25">
-              <span className="font-semibold">{toPay.length}</span> salary {toPay.length === 1 ? "advance" : "advances"} to pay · {formatINR(sum(toPay, amount))} →
-            </Link>
-          )}
           {suspenseOpen > 0 && (
             <span className="rounded-full bg-white/15 px-3 py-1">All open suspense · {formatINR(suspenseOpen)}</span>
           )}
