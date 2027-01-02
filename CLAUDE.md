@@ -107,12 +107,13 @@ Before committing: `npm run lint && npm run typecheck && npm test && npm run bui
   vendor default after 3. Vendor is linked by exact name or GSTIN match (`lib/gstin.ts` checks checksum).
 - Cash floats were removed at the owner's request (migration 9 drops `cash_floats`, `float_topups`,
   `vouchers.float_id` and the balance triggers). Don't reintroduce them.
-- Dashboard (`/dashboard`, accounts+admin) is a **spend table** (owner picked it over charts): one range (default **today**)
-  vs `previousRange`; headline expense plus **cash outflow** = approved purchases *not* settling a suspense
-  voucher + approved suspense vouchers given in the range + the part of settling bills above the cash given, on the bill date
-  (`suspenseTopUps`) − cash returned on close (cash counted once, when it moves), a table by head (grouped, subtotals) / vendor / department /
-  payment mode with share and change (⚠ at +50% and +₹5,000), tap a row (`?sel=`) for its vouchers; flags list. Spend = approved `petty_cash_expense` + `purchase_bill` (`lib/dashboard.ts`). Live via Realtime (`components/live-refresh.tsx`,
-  `supabase_realtime` publication in migration 6) → `router.refresh()`.
+- Dashboard (`/dashboard`, accounts+admin; owner chose this layout from mockups, Jan 2027): "to approve" line, one date
+  range (default **today**) driving everything, **expense** and **cash out** each with a line-by-line breakdown, **day book**
+  (vouchers per day, `<details>`), expense-by-day bars (hidden for one day, months past 62 days), **tiles by head** → `?head=`
+  lists that head's vouchers for the range; flags at the end. All totals come from `dayBook()` in `lib/dashboard.ts`.
+  Expense = approved `SPEND_TYPES`. Cash is counted once, when it moves: direct purchases and advances + suspense given +
+  the part of settling bills above it (`suspenseTopUps`, bill date) − suspense returned (close date).
+  Compared with `previousRange` (week/month: same days of the last one). Live via Realtime (`components/live-refresh.tsx`).
 - Masters live under `/admin` (staff, departments, heads); vendors at `/vendors` (accounts+admin).
 - No Home screen (owner): `/home` redirects via `homeFor(role)`.
 - **Vouchers** (`/vouchers`, nav "Vouchers") is the voucher search: text (voucher no / vendor / invoice no),

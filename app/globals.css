@@ -27,5 +27,3 @@ body {
 
 
 /* Spend bar colour on the dashboard (validated categorical slot 1; dark step chosen for the dark surface). */
-:root { --series-spend: #2a78d6; }
-@media (prefers-color-scheme: dark) { :root { --series-spend: #3987e5; } }

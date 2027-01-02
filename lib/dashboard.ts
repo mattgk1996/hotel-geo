@@ -47,13 +47,13 @@ export function resolveRange(today: string, key: string | undefined, from?: stri
   return { key: "today", from: today, to: today, label: "Today" };
 }
 
-/** The period to compare a range against: same days last month for "This month", otherwise the
- *  same number of days immediately before. */
+/** The period to compare a range against: the same days last month or last week, otherwise the same
+ *  number of days immediately before. */
 export function previousRange(range: DateRange): { from: string; to: string; label: string } {
   if (range.key === "month") return { ...sameDaysLastMonth(range.to), label: "same days last month" };
+  if (range.key === "week") return { from: addDays(range.from, -7), to: addDays(range.to, -7), label: "same days last week" };
   const len = daysBetween(range.from, range.to).length;
-  const label = range.key === "today" ? "yesterday"
-    : range.key === "week" ? "same days last week" : `previous ${len} days`;
+  const label = range.key === "today" ? "yesterday" : `previous ${len} day${len === 1 ? "" : "s"}`;
   return { from: addDays(range.from, -len), to: addDays(range.from, -1), label };
 }
 
@@ -91,16 +91,52 @@ type SuspenseRow = { id: string; type: string; voucher_date: string; total_amoun
 
 /** Extra cash paid when bills exceed the suspense cash given (₹300 given, ₹320 bill → ₹20), dated on
  *  the bill that went over. Takes approved suspense vouchers and approved purchases settling them. */
-export function suspenseTopUps(rows: SuspenseRow[]): { date: string; amount: number }[] {
+export function suspenseTopUps(rows: SuspenseRow[]): { id: string; date: string; amount: number }[] {
   const left = new Map(rows.filter((r) => r.type === "suspense_voucher").map((r) => [r.id, Number(r.total_amount)]));
   const bills = rows.filter((r) => r.suspense_id && left.has(r.suspense_id))
     .sort((a, b) => a.voucher_date.localeCompare(b.voucher_date) || a.id.localeCompare(b.id));
-  const out: { date: string; amount: number }[] = [];
+  const out: { id: string; date: string; amount: number }[] = [];
   for (const b of bills) {
     const before = left.get(b.suspense_id!)!;
     const over = Number(b.total_amount) - Math.max(0, before);
     left.set(b.suspense_id!, before - Number(b.total_amount));
-    if (over > 0) out.push({ date: b.voucher_date, amount: Math.round(over * 100) / 100 });
+    if (over > 0) out.push({ id: b.id, date: b.voucher_date, amount: Math.round(over * 100) / 100 });
+  }
+  return out;
+}
+
+export type BookKind = "purchase" | "advance" | "given" | "returned";
+/** One line of the day book. `expense` and `cash` are what it adds to that day's totals. */
+export type BookEntry<S, V> = { kind: BookKind; date: string; expense: number; cash: number; topUp: number; fromSuspense: boolean } & (
+  | { kind: "purchase" | "advance"; row: S }
+  | { kind: "given" | "returned"; row: V }
+);
+
+/**
+ * Day book for approved vouchers. Cash is counted once, when it moves: purchases and advances paid directly,
+ * suspense cash when given, and only the part of a settling bill above that cash; unspent suspense cash comes
+ * back on the day the voucher is closed. `closedOn` is that day (IST).
+ */
+export function dayBook<
+  S extends { id: string; type: string; voucher_date: string; total_amount: string; suspense_id: string | null },
+  V extends SuspenseRow & { suspense_returned: string | null; closedOn: string | null },
+>(spend: S[], suspense: V[], from: string, to: string): BookEntry<S, V>[] {
+  const inRange = (d: string) => d >= from && d <= to;
+  const topUps = new Map(suspenseTopUps(suspense).map((t) => [t.id, t.amount]));
+  const out: BookEntry<S, V>[] = [];
+  for (const row of spend) {
+    if (!inRange(row.voucher_date)) continue;
+    const expense = Number(row.total_amount);
+    const fromSuspense = !!row.suspense_id;
+    const topUp = fromSuspense ? topUps.get(row.id) ?? 0 : 0;
+    out.push({ kind: row.type === "staff_advance" ? "advance" : "purchase", date: row.voucher_date, expense, cash: fromSuspense ? topUp : expense, topUp, fromSuspense, row });
+  }
+  for (const row of suspense) {
+    if (row.type !== "suspense_voucher") continue;
+    const base = { expense: 0, topUp: 0, fromSuspense: false, row };
+    if (inRange(row.voucher_date)) out.push({ ...base, kind: "given", date: row.voucher_date, cash: Number(row.total_amount) });
+    const back = Number(row.suspense_returned ?? 0);
+    if (row.closedOn && back > 0 && inRange(row.closedOn)) out.push({ ...base, kind: "returned", date: row.closedOn, cash: -back });
   }
   return out;
 }

@@ -2,64 +2,66 @@ import Link from "next/link";
 import { requireRole } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { formatINR } from "@/lib/money";
-import { RANGES, SPEND_TYPES, hoursSince, pctChange, previousRange, resolveRange, sum, suspenseTopUps, type DateRange, type RangeKey } from "@/lib/dashboard";
-import { PAYMENT_MODE_LABELS, istToday, type PaymentMode } from "@/lib/vouchers";
+import {
+  RANGES, SPEND_TYPES, dayBook, daysBetween, hoursSince, previousRange, resolveRange, sum,
+  type BookEntry, type DateRange, type RangeKey,
+} from "@/lib/dashboard";
+import { istToday } from "@/lib/vouchers";
 import { cardClass, fieldClass } from "@/lib/ui";
 import { LiveRefresh } from "@/components/live-refresh";
+import { TypeChip } from "@/components/voucher-type";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 
 type Row = {
-  id: string; voucher_no: string; voucher_date: string; total_amount: string; payment_mode: PaymentMode | null;
-  vendor_name_raw: string | null; suspense_id: string | null; vendors: { name: string } | null;
-  expense_heads: { name: string; group_name: string } | null; departments: { name: string } | null;
+  id: string; type: string; voucher_no: string; voucher_date: string; total_amount: string; vendor_name_raw: string | null;
+  suspense_id: string | null; head_id: string | null; vendors: { name: string } | null; expense_heads: { name: string } | null;
 };
+type SuspenseRow = {
+  id: string; type: string; voucher_no: string; voucher_date: string; total_amount: string; vendor_name_raw: string | null;
+  suspense_id: string | null; suspense_returned: string | null; suspense_closed_at: string | null;
+};
+type Entry = BookEntry<Row, SuspenseRow & { closedOn: string | null }>;
 type Flagged = { id: string; voucher_no: string; total_amount: string; flags: string[]; vendor_name_raw: string | null };
 
 const RANGE_LABELS: Record<RangeKey, string> = { today: "Today", week: "This week", month: "This month", custom: "Custom" };
-/** Header for the comparison column; month and week compare the same days so far. */
-const PREV_LABELS: Record<RangeKey, string> = { today: "Yesterday", week: "Last week", month: "Last month", custom: "Before" };
 const FLAG_LABELS: Record<string, string> = { duplicate_suspect: "Possible duplicate", amount_mismatch: "Amount mismatch" };
-
-/** The ways to break spend down; `group` (heads only) adds subtotal rows. */
-const VIEWS = {
-  head: { label: "Head", key: (r: Row) => r.expense_heads?.name ?? "No head", group: (r: Row) => r.expense_heads?.group_name ?? "Other" },
-  vendor: { label: "Vendor", key: (r: Row) => r.vendors?.name ?? r.vendor_name_raw ?? "Unknown", group: null },
-  department: { label: "Department", key: (r: Row) => r.departments?.name ?? "No department", group: null },
-  mode: { label: "Payment mode", key: (r: Row) => (r.payment_mode ? PAYMENT_MODE_LABELS[r.payment_mode] : "Not set"), group: null },
-} as const;
-type ViewKey = keyof typeof VIEWS;
-const MAX_ROWS = 25;
+const NO_HEAD = "none";
+/** Days listed before "Show earlier days". */
+const DAYS_SHOWN = 4;
+/** Above this many days the chart shows months instead. */
+const MAX_DAY_BARS = 62;
 
 const amount = (r: { total_amount: string }) => Number(r.total_amount ?? 0);
 const age = (h: number) => (h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`);
-const shortDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+const fmtDate = (d: string, o: Intl.DateTimeFormatOptions) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { ...o, timeZone: "UTC" });
+const shortDate = (d: string) => fmtDate(d, { day: "numeric", month: "short" });
 const istDay = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(iso));
-const span = (from: string, to: string) => (from === to ? shortDate(from) : `${shortDate(from)} – ${shortDate(to)}`);
+const span = (from: string, to: string) => (from === to ? shortDate(from) : `${shortDate(from)} to ${shortDate(to)}`);
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const headKey = (r: Row) => r.head_id ?? NO_HEAD;
+const headName = (r: Row) => r.expense_heads?.name ?? "No head";
 
 export default async function DashboardPage(props: PageProps<"/dashboard">) {
   await requireRole("accounts", "admin");
   const sp = await props.searchParams;
   const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
-  const range = resolveRange(istToday(), str("range"), str("from"), str("to"));
+  const today = istToday();
+  const range = resolveRange(today, str("range"), str("from"), str("to"));
   const prev = previousRange(range);
-  const view: ViewKey = (str("by") ?? "") in VIEWS ? (str("by") as ViewKey) : "head";
-  const selected = str("sel");
   // "Custom" stays selected (showing the date pickers) even before valid dates are applied.
   const shownKey: RangeKey = str("range") === "custom" ? "custom" : range.key;
-  const href = (p: { by?: ViewKey; sel?: string }) => dashboardHref(range, p.by ?? view, p.sel);
 
   const supabase = await createSupabaseServerClient();
   const { data: misc } = await supabase.from("expense_heads").select("id").eq("code", "MISC").maybeSingle();
 
-  const [rows, suspenseRows, pendingQ, flaggedQ, miscQ] = await Promise.all([
+  const [rows, suspenseRaw, pendingQ, flaggedQ, miscQ] = await Promise.all([
     fetchAll<Row>((a, b) => supabase.from("vouchers")
-      .select("id, voucher_no, voucher_date, total_amount, payment_mode, vendor_name_raw, suspense_id, vendors(name), expense_heads(name, group_name), departments(name)")
+      .select("id, type, voucher_no, voucher_date, total_amount, vendor_name_raw, suspense_id, head_id, vendors(name), expense_heads(name)")
       .eq("status", "approved").in("type", SPEND_TYPES).gte("voucher_date", prev.from < range.from ? prev.from : range.from).lte("voucher_date", range.to)
       .order("id").range(a, b).overrideTypes<Row[], { merge: false }>()),
     // Approved suspense vouchers and the approved purchases settling them (all time).
-    fetchAll<{ id: string; type: string; voucher_date: string; total_amount: string; suspense_id: string | null;
-      suspense_returned: string | null; suspense_closed_at: string | null }>((a, b) => supabase.from("vouchers")
-      .select("id, type, voucher_date, total_amount, suspense_id, suspense_returned, suspense_closed_at").eq("status", "approved")
+    fetchAll<SuspenseRow>((a, b) => supabase.from("vouchers")
+      .select("id, type, voucher_no, voucher_date, total_amount, vendor_name_raw, suspense_id, suspense_returned, suspense_closed_at").eq("status", "approved")
       .or("type.eq.suspense_voucher,suspense_id.not.is.null").order("id").range(a, b)),
     supabase.from("vouchers").select("total_amount, created_at").eq("status", "submitted")
       .order("created_at", { ascending: true }).limit(1000),
@@ -75,34 +77,41 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
 
   const cur = rows.filter((r) => r.voucher_date >= range.from && r.voucher_date <= range.to);
   const before = rows.filter((r) => r.voucher_date >= prev.from && r.voucher_date <= prev.to);
-  const total = sum(cur, amount);
-  const totalPrev = sum(before, amount);
-  const pct = pctChange(total, totalPrev);
 
-  const pending = pendingQ.data ?? [];
+  // A tile was tapped: that head's vouchers for the chosen dates.
+  const head = str("head");
+  if (head) return <HeadVouchers rows={cur.filter((r) => headKey(r) === head)} range={range} />;
+
+  const suspense = suspenseRaw.map((r) => ({ ...r, closedOn: r.suspense_closed_at ? istDay(r.suspense_closed_at) : null }));
+  const book = dayBook(cur, suspense, range.from, range.to);
+  const expense = (kind?: Entry["kind"]) => sum(book.filter((e) => !kind || e.kind === kind), (e) => e.expense);
+  const cash = (kind: Entry["kind"]) => sum(book.filter((e) => e.kind === kind), (e) => e.cash);
+  const total = expense();
+  const totalPrev = sum(before, amount);
+  const topUps = sum(book, (e) => e.topUp);
+
   // Open suspense (all time): each unclosed suspense voucher's cash not yet covered by approved bills.
   const billed = new Map<string, number>();
-  for (const r of suspenseRows) if (r.suspense_id) billed.set(r.suspense_id, (billed.get(r.suspense_id) ?? 0) + amount(r));
-  const suspenseVouchers = suspenseRows.filter((r) => r.type === "suspense_voucher");
-  const suspenseOpen = sum(suspenseVouchers.filter((r) => !r.suspense_closed_at), (r) => Math.max(0, amount(r) - (billed.get(r.id) ?? 0)));
-  // Cash outflow counts cash when it leaves: purchases paid directly, plus suspense cash handed out in the
-  // range. Purchases settling a suspense voucher were paid from that cash, so only the part of a bill
-  // above the cash given counts, on the bill's date.
-  const direct = sum(cur.filter((r) => !r.suspense_id), amount);
-  const inRange = (d: string) => d >= range.from && d <= range.to;
-  const suspenseGivenInRange = sum(suspenseVouchers.filter((r) => inRange(r.voucher_date)), amount);
-  const topUpsInRange = sum(suspenseTopUps(suspenseRows).filter((t) => inRange(t.date)), (t) => t.amount);
-  // Unspent suspense cash handed back comes off the outflow on the day the voucher was closed.
-  const returnedInRange = sum(suspenseVouchers.filter((r) => r.suspense_closed_at && inRange(istDay(r.suspense_closed_at))), (r) => Number(r.suspense_returned ?? 0));
+  for (const r of suspense) if (r.suspense_id) billed.set(r.suspense_id, (billed.get(r.suspense_id) ?? 0) + amount(r));
+  const suspenseOpen = sum(suspense.filter((r) => r.type === "suspense_voucher" && !r.suspense_closed_at), (r) => Math.max(0, amount(r) - (billed.get(r.id) ?? 0)));
+
+  const pending = pendingQ.data ?? [];
   const flagged = [...(flaggedQ.data ?? []), ...(miscQ.data ?? [])].filter((v, i, a) => a.findIndex((w) => w.id === v.id) === i);
 
-  const { key, group } = VIEWS[view];
-  const lines = breakdown(cur, before, key, group);
-  const top = Math.max(0, ...lines.filter((l) => l.kind === "row").map((l) => l.cur));
-  const detail = selected ? cur.filter((r) => key(r) === selected).sort((a, b) => b.voucher_date.localeCompare(a.voucher_date)) : [];
+  const singleDay = range.from === range.to;
+  const days = [...new Set(book.map((e) => e.date))].sort().reverse().map((date) => ({
+    date, entries: book.filter((e) => e.date === date).sort((a, b) => a.row.voucher_no.localeCompare(b.row.voucher_no)),
+  }));
+  const rangeId = `${range.from}:${range.to}`; // new dates reset which days are open
+
+  const heads = [...new Map(cur.map((r) => [headKey(r), headName(r)]))].map(([key, name]) => {
+    const mine = cur.filter((r) => headKey(r) === key);
+    return { key, name, count: mine.length, cur: sum(mine, amount), prev: sum(before.filter((r) => headKey(r) === key), amount) };
+  }).sort((a, b) => b.cur - a.cur);
 
   return (
-    <>
+    // Wider than the other pages on a computer, so the day book and the tiles sit side by side.
+    <div className="flex flex-col gap-4 lg:relative lg:left-1/2 lg:w-[min(64rem,calc(100vw-3rem))] lg:-translate-x-1/2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold">Dashboard</h1>
         <div className="flex items-center gap-3">
@@ -113,11 +122,21 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
         </div>
       </div>
 
+      {pending.length > 0 ? (
+        <Link href="/review" className="flex items-baseline justify-between gap-3 rounded-xl bg-amber-100 px-4 py-3 font-semibold text-amber-900 hover:bg-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:hover:bg-amber-900">
+          <span>
+            {plural(pending.length, "voucher")} to approve · {formatINR(sum(pending, amount))}
+            <span className="block text-xs font-normal">Not counted below until approved · oldest {age(hoursSince(pending[0].created_at))}</span>
+          </span>
+          <span className="shrink-0">Review →</span>
+        </Link>
+      ) : <p className="text-sm text-zinc-500">Nothing to approve ✓</p>}
+
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex rounded-full bg-zinc-100 p-1 dark:bg-zinc-800">
+        <div className="flex w-full max-w-md rounded-full bg-zinc-100 p-1 dark:bg-zinc-800">
           {RANGES.map((r) => (
-            <Link key={r} href={r === "custom" ? `/dashboard?range=custom&by=${view}&from=${range.from}&to=${range.to}` : `/dashboard?range=${r}&by=${view}`}
-              className={`rounded-full px-3 py-1 text-sm ${shownKey === r ? "bg-emerald-700 font-medium text-white shadow-sm" : "text-zinc-600 dark:text-zinc-400"}`}>
+            <Link key={r} href={r === "custom" ? `/dashboard?range=custom&from=${range.from}&to=${range.to}` : `/dashboard?range=${r}`}
+              className={`flex-1 whitespace-nowrap rounded-full px-1 py-1.5 text-center text-sm ${shownKey === r ? "bg-emerald-700 font-medium text-white shadow-sm" : "text-zinc-600 dark:text-zinc-400"}`}>
               {RANGE_LABELS[r]}
             </Link>
           ))}
@@ -125,7 +144,6 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
         {shownKey === "custom" && (
           <form className="flex flex-wrap items-center gap-2">
             <input type="hidden" name="range" value="custom" />
-            <input type="hidden" name="by" value={view} />
             <input type="date" name="from" defaultValue={range.from} className={`${fieldClass} w-auto py-1.5 text-sm`} aria-label="From" />
             <span className="text-zinc-400">–</span>
             <input type="date" name="to" defaultValue={range.to} className={`${fieldClass} w-auto py-1.5 text-sm`} aria-label="To" />
@@ -134,137 +152,212 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
         )}
       </div>
 
-      {/* Headline */}
-      <section className="rounded-2xl bg-gradient-to-br from-emerald-700 to-emerald-900 p-5 text-white shadow-sm">
-        <p className="text-sm text-emerald-100">Expense (approved) · {range.label} ({span(range.from, range.to)})</p>
-        <p className="mt-1 text-4xl font-semibold tabular-nums">{formatINR(total)}</p>
-        <div className="mt-3 flex items-baseline justify-between gap-3 rounded-xl bg-white/10 px-3 py-2">
-          <span className="text-sm text-emerald-100">
-            Cash outflow
-            <span className="block text-xs">
-              {formatINR(direct)} paid directly + {formatINR(suspenseGivenInRange)} suspense given
-              {topUpsInRange > 0 && <> + {formatINR(topUpsInRange)} paid over suspense</>}
-              {returnedInRange > 0 && <> − {formatINR(returnedInRange)} returned</>}
-            </span>
-          </span>
-          <span className="text-2xl font-semibold tabular-nums">{formatINR(direct + suspenseGivenInRange + topUpsInRange - returnedInRange)}</span>
-        </div>
-        <p className="mt-2 text-sm text-emerald-100">
-          Expense {pct === null ? `— nothing spent ${prev.label}` : `${pct >= 0 ? "▲" : "▼"} ${Math.abs(pct)}% vs ${prev.label}`} ({formatINR(totalPrev)}, {span(prev.from, prev.to)})
-        </p>
-        <div className="mt-3 flex flex-wrap gap-2 text-sm">
-          <Link href="/review" className="rounded-full bg-white/15 px-3 py-1 hover:bg-white/25">
-            {pending.length
-              ? <><span className="font-semibold">{pending.length}</span> to approve · {formatINR(sum(pending, amount))} · oldest {age(hoursSince(pending[0].created_at))} →</>
-              : "Nothing to approve ✓"}
-          </Link>
-          {suspenseOpen > 0 && (
-            <span className="rounded-full bg-white/15 px-3 py-1">All open suspense · {formatINR(suspenseOpen)}</span>
-          )}
-          {flagged.length > 0 && (
-            <a href="#flags" className="rounded-full bg-amber-300 px-3 py-1 font-medium text-amber-950 hover:bg-amber-200">⚠ {flagged.length} flagged</a>
-          )}
-        </div>
-      </section>
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-4">
+          <section className={cardClass}>
+            <p className="text-sm text-zinc-500">Expense, {span(range.from, range.to)}</p>
+            <p className="text-4xl font-semibold tabular-nums">{formatINR(total)}</p>
+            <p className="mt-1 text-sm text-zinc-500">
+              {totalPrev ? <><Change cur={total} prev={totalPrev} /> vs {prev.label} ({formatINR(totalPrev)})</> : `Nothing spent ${prev.label}`}
+            </p>
+            <div className="mt-3 flex flex-col gap-1 border-t border-zinc-200 pt-2 dark:border-zinc-800">
+              <Part label="Purchases" value={expense("purchase")} always />
+              <Part label="Salary advances" value={expense("advance")} />
+            </div>
+            <div className="mt-3 flex flex-col gap-1 border-t border-zinc-200 pt-2 dark:border-zinc-800">
+              <p className="flex items-baseline justify-between gap-3 font-semibold">
+                Cash out <span className="text-xl tabular-nums">{formatINR(sum(book, (e) => e.cash))}</span>
+              </p>
+              <Part label="Purchases paid directly" value={cash("purchase") - topUps} always />
+              <Part label="Salary advances" value={cash("advance")} />
+              <Part label="Suspense cash given" value={cash("given")} />
+              <Part label="Paid above suspense cash" value={topUps} />
+              <Part label="Suspense cash returned" value={cash("returned")} />
+            </div>
+            {suspenseOpen > 0 && (
+              <p className="mt-3 border-t border-zinc-200 pt-2 text-sm text-zinc-500 dark:border-zinc-800">
+                All suspense cash still out: <span className="font-medium text-zinc-900 dark:text-zinc-100">{formatINR(suspenseOpen)}</span>
+              </p>
+            )}
+          </section>
 
-      {/* Breakdown table */}
-      <section className={cardClass}>
-        <nav className="-mx-1 mb-3 flex gap-1 overflow-x-auto text-sm">
-          {(Object.keys(VIEWS) as ViewKey[]).map((v) => (
-            <Link key={v} href={href({ by: v })}
-              className={`whitespace-nowrap rounded-lg px-3 py-1.5 ${v === view ? "bg-emerald-100 font-medium text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-100" : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"}`}>
-              By {VIEWS[v].label.toLowerCase()}
-            </Link>
-          ))}
-        </nav>
-        {!lines.length ? <p className="text-sm text-zinc-500">No approved spend in either period.</p> : (
-          <table className="w-full text-sm tabular-nums">
-            <thead className="text-xs text-zinc-500">
-              <tr className="border-b border-zinc-200 dark:border-zinc-800">
-                <th className="py-2 text-left font-normal">{VIEWS[view].label}</th>
-                <th className="py-2 text-right font-normal">{range.label}</th>
-                <th className="hidden py-2 text-right font-normal sm:table-cell">Share</th>
-                <th className="py-2 text-right font-normal" title={span(prev.from, prev.to)}>{PREV_LABELS[range.key]}</th>
-                <th className="py-2 text-right font-normal">Change</th>
-              </tr>
-            </thead>
-            <tbody>
-              {lines.map((l) => l.kind === "group" ? (
-                <tr key={`g:${l.label}`} className="border-b border-emerald-100 bg-emerald-50/70 font-medium dark:border-emerald-900/50 dark:bg-emerald-950/30">
-                  <td className="py-1.5 pl-1 text-xs uppercase tracking-wide text-emerald-800 dark:text-emerald-300">{l.label}</td>
-                  <td className="py-1.5 text-right">{formatINR(l.cur)}</td>
-                  <td className="hidden py-1.5 text-right text-zinc-500 sm:table-cell">{share(l.cur, total)}</td>
-                  <td className="py-1.5 text-right text-zinc-500">{formatINR(l.prev)}</td>
-                  <td className="py-1.5 text-right"><Change cur={l.cur} prev={l.prev} /></td>
-                </tr>
-              ) : (
-                <tr key={l.label} className={`border-b border-zinc-100 last:border-0 dark:border-zinc-800/60 ${l.label === selected ? "bg-emerald-50 dark:bg-emerald-950/40" : ""}`}>
-                  <td className="max-w-0 py-2 pr-3">
-                    {l.cur > 0 && !l.rest ? (
-                      <Link href={l.label === selected ? href({}) : `${href({ sel: l.label })}#detail`} className="block truncate hover:underline">{l.label}</Link>
-                    ) : <span className="block truncate text-zinc-500">{l.label}</span>}
-                    {top > 0 && l.cur > 0 && (
-                      <span className="mt-1 block h-1.5 rounded-full" style={{ width: `${Math.max(2, (l.cur / top) * 100)}%`, background: "var(--series-spend)" }} />
-                    )}
-                  </td>
-                  <td className="py-2 text-right">{formatINR(l.cur)}</td>
-                  <td className="hidden py-2 text-right text-zinc-500 sm:table-cell">{share(l.cur, total)}</td>
-                  <td className="py-2 text-right text-zinc-500">{formatINR(l.prev)}</td>
-                  <td className="py-2 text-right"><Change cur={l.cur} prev={l.prev} /></td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr className="border-t-2 border-zinc-300 font-semibold dark:border-zinc-700">
-                <td className="py-2">Total</td>
-                <td className="py-2 text-right">{formatINR(total)}</td>
-                <td className="hidden py-2 sm:table-cell" />
-                <td className="py-2 text-right">{formatINR(totalPrev)}</td>
-                <td className="py-2 text-right"><Change cur={total} prev={totalPrev} /></td>
-              </tr>
-            </tfoot>
-          </table>
-        )}
-        <p className="mt-3 text-xs text-zinc-500">
-          “{PREV_LABELS[range.key]}” is {prev.label} ({span(prev.from, prev.to)}). ▲ red = spent more, ▼ green = spent less, ⚠ = up 50% or more and at least ₹5,000. Tap a row for its vouchers.
-        </p>
-      </section>
+          <section className={cardClass}>
+            <h2 className="mb-2 font-semibold">Day book</h2>
+            {!days.length ? <p className="text-sm text-zinc-500">No approved vouchers {singleDay ? "for this day" : "in these dates"}.</p> : (
+              <div className="flex flex-col gap-2">
+                {days.slice(0, DAYS_SHOWN).map((d, i) => <Day key={`${rangeId}:${d.date}`} {...d} today={today} open={i === 0} />)}
+                {days.length > DAYS_SHOWN && (
+                  <details key={rangeId} className="group/more">
+                    <summary className="cursor-pointer list-none rounded-xl border border-zinc-300 py-2.5 text-center text-sm font-medium dark:border-zinc-700 [&::-webkit-details-marker]:hidden">
+                      <span className="group-open/more:hidden">Show {plural(days.length - DAYS_SHOWN, "earlier day")}</span>
+                      <span className="hidden group-open/more:inline">Hide earlier days</span>
+                    </summary>
+                    <div className="mt-2 flex flex-col gap-2">
+                      {days.slice(DAYS_SHOWN).map((d) => <Day key={d.date} {...d} today={today} open={false} />)}
+                    </div>
+                  </details>
+                )}
+              </div>
+            )}
+          </section>
+        </div>
 
-      {selected && (
-        <section id="detail" className={cardClass}>
-          <h2 className="mb-2 flex items-baseline justify-between gap-2 font-semibold">
-            {selected} <Link href={href({})} className="text-sm font-normal text-zinc-500 hover:underline">Close</Link>
-          </h2>
-          {!detail.length ? <p className="text-sm text-zinc-500">No approved vouchers in this range.</p> : (
-            <ul className="divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
-              {detail.map((v) => (
-                <li key={v.id}>
-                  <Link href={`/review/${v.id}`} className="flex items-center justify-between gap-3 py-2 hover:underline">
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium">{v.voucher_no} · {v.vendors?.name ?? v.vendor_name_raw ?? "—"}</span>
-                      <span className="block text-xs text-zinc-500">{shortDate(v.voucher_date)} · {v.expense_heads?.name ?? "No head"}</span>
-                    </span>
-                    <span className="shrink-0 tabular-nums">{formatINR(v.total_amount)}</span>
+        <div className="flex min-w-0 flex-col gap-4">
+          {!singleDay && total > 0 && <SpendBars rows={cur} range={range} today={today} />}
+
+          <section className={cardClass}>
+            <h2 className="mb-3 font-semibold">By head</h2>
+            {!heads.length ? <p className="text-sm text-zinc-500">No approved expense {singleDay ? "for this day" : "in these dates"}.</p> : (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {heads.map((h) => (
+                  <Link key={h.key} href={dashboardHref(range, h.key)}
+                    className="flex min-w-0 flex-col rounded-xl border border-zinc-200 p-3 hover:border-emerald-700 dark:border-zinc-800 dark:hover:border-emerald-500">
+                    <span className="text-sm text-zinc-500">{h.name}</span>
+                    <span className="text-lg font-semibold tabular-nums">{formatINR(h.cur)}</span>
+                    <span className="text-sm"><Change cur={h.cur} prev={h.prev} /></span>
+                    <span className="mt-auto pt-1 text-sm font-medium text-emerald-700 dark:text-emerald-400">{plural(h.count, "voucher")} →</span>
                   </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
+                ))}
+              </div>
+            )}
+            {heads.length > 0 && (
+              <p className="mt-3 text-xs text-zinc-500">
+                Compared with {prev.label} ({span(prev.from, prev.to)}). ⚠ = up 50% or more and at least ₹5,000.
+              </p>
+            )}
+          </section>
 
-      {flagged.length > 0 && (
-        <section id="flags" className={cardClass}>
-          <h2 className="mb-2 font-semibold">Flagged</h2>
-          <ul className="divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
-            {flagged.map((v) => (
-              <li key={v.id}>
-                <Link href={`/review/${v.id}`} className="flex items-center justify-between gap-3 py-2 hover:underline">
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">⚠ {v.voucher_no} · {v.vendor_name_raw ?? "—"}</span>
-                    <span className="block text-xs text-zinc-500">{v.flags.map((f) => FLAG_LABELS[f]).filter(Boolean).join(", ") || "Miscellaneous over ₹2,000"}</span>
+          {flagged.length > 0 && (
+            <section className={cardClass}>
+              <h2 className="mb-2 font-semibold">⚠ Flagged</h2>
+              <ul className="divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
+                {flagged.map((v) => (
+                  <li key={v.id}>
+                    <Link href={`/review/${v.id}`} className="flex items-center justify-between gap-3 py-2 hover:underline">
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{v.voucher_no} · {v.vendor_name_raw ?? "No name"}</span>
+                        <span className="block text-xs text-zinc-500">{v.flags.map((f) => FLAG_LABELS[f]).filter(Boolean).join(", ") || "Miscellaneous over ₹2,000"}</span>
+                      </span>
+                      <span className="shrink-0 tabular-nums">{formatINR(v.total_amount)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** One line of a breakdown; zero lines are left out unless `always`. */
+function Part({ label, value, always }: { label: string; value: number; always?: boolean }) {
+  if (!value && !always) return null;
+  return (
+    <p className="flex items-baseline justify-between gap-3 text-sm">
+      <span className="text-zinc-500">{label}</span>
+      <span className="tabular-nums">{formatINR(value)}</span>
+    </p>
+  );
+}
+
+/** A day of the day book: expense, cash out and its vouchers. Tap to open or close. */
+function Day({ date, entries, today, open }: { date: string; entries: Entry[]; today: string; open: boolean }) {
+  const weekday = date === today ? "Today" : fmtDate(date, { weekday: "short" });
+  return (
+    <details open={open}>
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl bg-zinc-100 px-3 py-2 dark:bg-zinc-800 [&::-webkit-details-marker]:hidden">
+        <span>
+          <span className="block font-semibold">{weekday}, {shortDate(date)}</span>
+          <span className="block text-xs text-zinc-500 dark:text-zinc-400">{plural(new Set(entries.map((e) => e.row.id)).size, "voucher")}</span>
+        </span>
+        <span className="text-right tabular-nums">
+          <span className="block font-semibold">{formatINR(sum(entries, (e) => e.expense))}</span>
+          <span className="block text-xs text-zinc-500 dark:text-zinc-400">Cash out {formatINR(sum(entries, (e) => e.cash))}</span>
+        </span>
+      </summary>
+      <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+        {entries.map((e) => {
+          const name = (("vendors" in e.row && e.row.vendors?.name) || e.row.vendor_name_raw) ?? "No name";
+          const what = e.kind === "given" ? "Cash given" : e.kind === "returned" ? "Cash returned" : e.kind === "purchase" && "head_id" in e.row ? headName(e.row) : "";
+          return (
+            <li key={`${e.kind}:${e.row.id}`}>
+              <Link href={`/review/${e.row.id}`} className="flex items-baseline justify-between gap-3 px-1 py-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-900">
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{name}</span>
+                  <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-500">
+                    <TypeChip type={e.row.type} /> {what}
+                    {e.fromSuspense && <span>{e.topUp > 0 ? `Paid from suspense cash + ${formatINR(e.topUp)} extra` : "Paid from suspense cash"}</span>}
                   </span>
-                  <span className="shrink-0 tabular-nums">{formatINR(v.total_amount)}</span>
+                </span>
+                <span className="shrink-0 font-medium tabular-nums">{formatINR(e.expense || e.cash)}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </details>
+  );
+}
+
+/** Expense per day (per month for long ranges). Hover or tap a bar for its amount. */
+function SpendBars({ rows, range, today }: { rows: Row[]; range: DateRange; today: string }) {
+  const all = daysBetween(range.from, range.to);
+  const monthly = all.length > MAX_DAY_BARS;
+  const bucket = (d: string) => (monthly ? d.slice(0, 7) : d);
+  const label = (k: string) => (monthly ? fmtDate(`${k}-01`, { month: "short", year: "2-digit" }) : shortDate(k));
+  const totals = new Map<string, number>([...new Set(all.map(bucket))].map((k) => [k, 0]));
+  for (const r of rows) totals.set(bucket(r.voucher_date), (totals.get(bucket(r.voucher_date)) ?? 0) + amount(r));
+  const bars = [...totals];
+  const [topKey, top] = bars.reduce((a, b) => (b[1] > a[1] ? b : a));
+  return (
+    <section className={cardClass}>
+      <h2 className="mb-6 font-semibold">Expense by {monthly ? "month" : "day"}</h2>
+      <div className="flex h-28 items-end gap-0.5 border-b border-zinc-300 dark:border-zinc-700">
+        {bars.map(([k, value], i) => (
+          <div key={k} tabIndex={0} aria-label={`${label(k)}: ${formatINR(value)}`} className="group relative flex h-full max-w-16 flex-1 items-end outline-none">
+            <span style={{ height: value ? `${Math.max(2, (value / top) * 100)}%` : 0 }}
+              className={`block w-full rounded-t group-hover:bg-emerald-800 group-focus:bg-emerald-800 dark:group-hover:bg-emerald-300 dark:group-focus:bg-emerald-300 ${k === bucket(today) ? "bg-emerald-700 dark:bg-emerald-400" : "bg-emerald-300 dark:bg-emerald-700"}`} />
+            <span className={`pointer-events-none absolute bottom-full z-10 mb-1 hidden whitespace-nowrap rounded bg-zinc-900 px-2 py-1 text-xs text-white group-hover:block group-focus:block dark:bg-zinc-100 dark:text-zinc-900 ${i >= bars.length / 2 ? "right-0" : "left-0"}`}>
+              {label(k)}: {formatINR(value)}
+            </span>
+          </div>
+        ))}
+      </div>
+      <p className="mt-1 flex justify-between gap-2 text-xs text-zinc-500">
+        <span>{label(bars[0][0])}</span>
+        <span>Highest: {label(topKey)}, {formatINR(top)}</span>
+        <span>{label(bars[bars.length - 1][0])}</span>
+      </p>
+    </section>
+  );
+}
+
+/** A head's approved vouchers for the chosen dates (from a tile). */
+function HeadVouchers({ rows, range }: { rows: Row[]; range: DateRange }) {
+  const list = [...rows].sort((a, b) => b.voucher_date.localeCompare(a.voucher_date) || b.voucher_no.localeCompare(a.voucher_no));
+  return (
+    <>
+      <div>
+        <Link href={dashboardHref(range)} className="text-sm text-zinc-500">← Dashboard</Link>
+        <h1 className="mt-1 text-2xl font-semibold">{rows[0] ? headName(rows[0]) : "No vouchers"}</h1>
+        <p className="text-sm text-zinc-500">
+          {range.key === "custom" ? "" : `${RANGE_LABELS[range.key]}, `}{span(range.from, range.to)} · {plural(rows.length, "voucher")}
+        </p>
+      </div>
+      {list.length > 0 && (
+        <section className={cardClass}>
+          <p className="flex items-baseline justify-between gap-3 pb-2">Total <span className="text-xl font-semibold tabular-nums">{formatINR(sum(rows, amount))}</span></p>
+          <ul className="divide-y divide-zinc-200 border-t border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+            {list.map((v) => (
+              <li key={v.id}>
+                <Link href={`/review/${v.id}`} className="flex items-baseline justify-between gap-3 py-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-900">
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{v.vendors?.name ?? v.vendor_name_raw ?? "No name"}</span>
+                    <span className="block text-xs text-zinc-500">{shortDate(v.voucher_date)} · {v.voucher_no}</span>
+                  </span>
+                  <span className="shrink-0 font-medium tabular-nums">{formatINR(v.total_amount)}</span>
                 </Link>
               </li>
             ))}
@@ -275,51 +368,22 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
   );
 }
 
-type Line = { kind: "row" | "group"; label: string; cur: number; prev: number; rest?: boolean };
-
-/** Current vs previous totals per key, largest first; heads are grouped with subtotal rows. Long tails fold into one row. */
-function breakdown(cur: Row[], before: Row[], key: (r: Row) => string, group: ((r: Row) => string) | null): Line[] {
-  const m = new Map<string, { group: string; cur: number; prev: number }>();
-  const add = (r: Row, field: "cur" | "prev") => {
-    const k = key(r);
-    const e = m.get(k) ?? { group: group ? group(r) : "", cur: 0, prev: 0 };
-    e[field] += amount(r);
-    m.set(k, e);
-  };
-  cur.forEach((r) => add(r, "cur"));
-  before.forEach((r) => add(r, "prev"));
-  const byCur = (a: { cur: number; prev: number }, b: { cur: number; prev: number }) => b.cur - a.cur || b.prev - a.prev;
-  const items = [...m.entries()].map(([label, e]) => ({ kind: "row" as const, label, ...e })).sort(byCur);
-
-  if (!group) {
-    if (items.length <= MAX_ROWS) return items;
-    const rest = items.slice(MAX_ROWS - 1);
-    return [...items.slice(0, MAX_ROWS - 1), { kind: "row", label: `${rest.length} others`, rest: true, cur: sum(rest, (r) => r.cur), prev: sum(rest, (r) => r.prev) }];
-  }
-  const groups = [...new Set(items.map((i) => i.group))]
-    .map((g) => { const its = items.filter((i) => i.group === g); return { g, its, cur: sum(its, (i) => i.cur), prev: sum(its, (i) => i.prev) }; })
-    .sort(byCur);
-  return groups.flatMap(({ g, its, cur: c, prev: p }) => [{ kind: "group" as const, label: g, cur: c, prev: p }, ...its]);
-}
-
 function Change({ cur, prev }: { cur: number; prev: number }) {
-  if (!prev) return <span className="text-zinc-500">{cur ? "new" : "—"}</span>;
+  if (!prev) return <span className="text-zinc-500">{cur ? "None before" : "—"}</span>;
   const pct = Math.round(((cur - prev) / prev) * 100);
   const unusual = pct >= 50 && cur - prev >= 5000;
-  const tone = unusual ? "rounded bg-amber-100 px-1.5 font-medium text-amber-900 dark:bg-amber-900/50 dark:text-amber-200"
+  const tone = unusual ? "rounded-full bg-amber-100 px-2 font-medium text-amber-900 dark:bg-amber-900/50 dark:text-amber-200"
     : pct > 0 ? "text-red-700 dark:text-red-400" : pct < 0 ? "text-emerald-700 dark:text-emerald-400" : "text-zinc-500";
   return (
     <span className={tone} title={unusual ? "Unusual rise" : pct > 0 ? "Spent more" : pct < 0 ? "Spent less" : undefined}>
-      {pct === 0 ? "0%" : `${pct > 0 ? "▲" : "▼"}${Math.abs(pct)}%`}{unusual && " ⚠"}
+      {unusual && "⚠ "}{pct === 0 ? "No change" : `${pct > 0 ? "▲" : "▼"} ${Math.abs(pct)}%`}
     </span>
   );
 }
 
-const share = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : "—");
-
-function dashboardHref(range: DateRange, by: ViewKey, sel?: string): string {
-  const q = new URLSearchParams({ range: range.key, by });
+function dashboardHref(range: DateRange, head?: string): string {
+  const q = new URLSearchParams({ range: range.key });
   if (range.key === "custom") { q.set("from", range.from); q.set("to", range.to); }
-  if (sel) q.set("sel", sel);
+  if (head) q.set("head", head);
   return `/dashboard?${q}`;
 }
